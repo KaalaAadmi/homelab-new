@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS requests (
 );
 CREATE INDEX IF NOT EXISTS requests_open ON requests (status) WHERE status <> 'deleted';
 CREATE INDEX IF NOT EXISTS requests_by ON requests (requested_by);
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS yeti_user_id TEXT;
+CREATE INDEX IF NOT EXISTS requests_by_yeti ON requests (yeti_user_id);
 """
 
 
@@ -83,7 +85,7 @@ class Store:
     # ------------------------------------------------------------------ requests
     async def add_request(self, *, kind: str, title: str, year: int | None, app: str, app_ref: str,
                           requested_by: int | None, requested_by_name: str, source: str,
-                          details: dict[str, Any] | None = None, status: str = "requested",
+                          yeti_user_id: str | None = None, details: dict[str, Any] | None = None, status: str = "requested",
                           requested_at: datetime | None = None) -> tuple[asyncpg.Record, bool]:
         """Record a request. Returns (row, created). If the item is already tracked the
         original requester keeps it, unless it had been deleted: then the new requester
@@ -91,10 +93,11 @@ class Store:
         row = await self.pool.fetchrow(
             """
             INSERT INTO requests (kind, title, year, app, app_ref, details, requested_by, requested_by_name,
-                                  source, status, requested_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11, now()))
+                                  source, status, requested_at, yeti_user_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11, now()), $12)
             ON CONFLICT (app, app_ref) DO UPDATE SET
                 requested_by = EXCLUDED.requested_by, requested_by_name = EXCLUDED.requested_by_name,
+                yeti_user_id = EXCLUDED.yeti_user_id,
                 source = EXCLUDED.source, status = EXCLUDED.status, requested_at = EXCLUDED.requested_at,
                 details = EXCLUDED.details, available_at = NULL, announced_at = NULL, deleted_at = NULL,
                 size_bytes = 0
@@ -102,7 +105,7 @@ class Store:
             RETURNING *
             """,
             kind, title, year, app, app_ref, details or {}, requested_by, requested_by_name, source, status,
-            requested_at)
+            requested_at, yeti_user_id)
         if row is not None:
             return row, True
         existing = await self.pool.fetchrow("SELECT * FROM requests WHERE app = $1 AND app_ref = $2",
@@ -127,6 +130,12 @@ class Store:
         return await self.pool.fetch(
             "SELECT * FROM requests WHERE requested_by = $1 AND ($2 OR status <> 'deleted') "
             "ORDER BY requested_at DESC LIMIT $3", discord_id, include_deleted, limit)
+
+    async def by_yeti_user(self, yeti_user_id: str, include_deleted: bool = False,
+                           limit: int = 25) -> list[asyncpg.Record]:
+        return await self.pool.fetch(
+            "SELECT * FROM requests WHERE yeti_user_id = $1 AND ($2 OR status <> 'deleted') "
+            "ORDER BY requested_at DESC LIMIT $3", yeti_user_id, include_deleted, limit)
 
     async def recent(self, limit: int = 25) -> list[asyncpg.Record]:
         return await self.pool.fetch("SELECT * FROM requests ORDER BY requested_at DESC LIMIT $1", limit)

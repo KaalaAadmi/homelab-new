@@ -62,6 +62,7 @@ class Requester:
     name: str
     seerr_user_id: int | None = None
     source: str = "discord"       # discord, seerr, yeti
+    yeti_user_id: str | None = None  # the person in YETI, when the request came through YETI
 
 
 class RequestError(Exception):

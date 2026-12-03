@@ -171,7 +171,8 @@ class Sherpa:
             details["format"] = fmt
         row, created = await self.db.add_request(
             kind=kind.value, title=result.title, year=result.year, app=kind.app, app_ref=ref,
-            requested_by=who.discord_id, requested_by_name=who.name, source=who.source, details=details)
+            requested_by=who.discord_id, requested_by_name=who.name, source=who.source,
+            yeti_user_id=who.yeti_user_id, details=details)
         out = dict(row)
         out["already_tracked"] = not created
         return out
@@ -301,6 +302,9 @@ class Sherpa:
 
     async def mine(self, discord_id: int) -> list[dict[str, Any]]:
         return [dict(r) for r in await self.db.by_member(discord_id)]
+
+    async def mine_in_yeti(self, yeti_user_id: str) -> list[dict[str, Any]]:
+        return [dict(r) for r in await self.db.by_yeti_user(yeti_user_id)]
 
     async def space(self) -> Space:
         try:

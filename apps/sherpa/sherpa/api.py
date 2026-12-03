@@ -84,11 +84,26 @@ class Api:
 
     async def request(self, request: web.Request) -> web.Response:
         """Body: {"kind": "movie", "ref": "<from search>", "query": "<optional, to search again>",
-                  "format": "ebook|audiobook", "for": {"discord_id": 123, "name": "Sam"}}
-        Without "for", the request is Arnav's (made through YETI)."""
+                  "format": "ebook|audiobook",
+                  "for": {"yeti_user_id": "<uuid>", "discord_id": 123, "name": "Sam"}}
+        Without "for", the request is Arnav's (made through YETI). With "for", it is that
+        person's: "name" is required, and "discord_id" is optional. A YETI person with no
+        Discord account is recorded by yeti_user_id and name, never under Arnav's id."""
         body = await request.json()
         kind = Kind(body["kind"])
         ref = str(body["ref"])
+        target = body.get("for")
+        if target:
+            name = str(target.get("name") or "").strip()
+            if not name:
+                raise KeyError("for.name")
+            yeti_id = str(target["yeti_user_id"]) if target.get("yeti_user_id") else None
+            discord_id = int(target["discord_id"]) if target.get("discord_id") else None
+            if discord_id is None and yeti_id is None:
+                raise KeyError("for.discord_id or for.yeti_user_id")
+            who = Requester(discord_id=discord_id, name=name, source="yeti", yeti_user_id=yeti_id)
+        else:
+            who = Requester(discord_id=self.owner, name="Arnav", source="yeti")
         hit = self._cache.get((kind.value, ref))
         result = hit[1] if hit else None
         if result is None and body.get("query"):
@@ -97,14 +112,13 @@ class Api:
             result = next((r for r in found if r.ref == ref), None)
         if result is None:
             raise RequestError("Search first, then request one of the results (or pass the same query again).")
-        target = body.get("for") or {}
-        who = Requester(discord_id=int(target["discord_id"]) if target.get("discord_id") else self.owner,
-                        name=target.get("name") or "Arnav", source="yeti")
         row = await self.sherpa.request(kind, result, who, body.get("format") or "ebook")
         return web.json_response({"request": row_json(row)}, status=201)
 
     async def requests(self, request: web.Request) -> web.Response:
-        if request.query.get("discord_id"):
+        if request.query.get("yeti_user_id"):
+            rows = await self.sherpa.mine_in_yeti(request.query["yeti_user_id"])
+        elif request.query.get("discord_id"):
             rows = await self.sherpa.mine(int(request.query["discord_id"]))
         else:
             rows = [dict(r) for r in await self.sherpa.db.recent(int(request.query.get("limit", 25)))]
