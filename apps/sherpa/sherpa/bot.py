@@ -63,6 +63,14 @@ class SherpaBot(discord.Client):
 
     async def on_app_command_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
         original = getattr(error, "original", error)
+        if isinstance(original, discord.NotFound) and original.code == 10062:
+            # Discord drops an interaction that isn't answered within 3 seconds. Sherpa answers
+            # first thing, so this means the round trip to discord.com itself took too long
+            # (slow DNS or network on the box). Nothing can be sent back on a dead interaction.
+            log.warning("Discord gave up on /%s before Sherpa could answer (over 3 s). "
+                        "Check DNS and network speed to discord.com from the box.",
+                        getattr(interaction.command, "name", "?"))
+            return
         if isinstance(original, RequestError):
             msg = str(original)
         elif isinstance(error, app_commands.CheckFailure):
@@ -150,10 +158,18 @@ class ResultsView(discord.ui.View):
             return False
         return True
 
-    async def on_select(self, interaction: discord.Interaction) -> None:
-        self.chosen = self.results[int(self.select.values[0])]
+    def choose(self, index: int) -> Result:
+        """Make result `index` the current pick: shown as selected in the menu, its card shown,
+        and the button set to match."""
+        self.chosen = self.results[index]
+        for i, option in enumerate(self.select.options):
+            option.default = i == index          # Discord shows the default option in the closed menu
         self.request_button.disabled = self.chosen.in_library
         self.request_button.label = "Already here or requested" if self.chosen.in_library else "Request"
+        return self.chosen
+
+    async def on_select(self, interaction: discord.Interaction) -> None:
+        self.choose(int(self.select.values[0]))
         await interaction.response.edit_message(embed=result_embed(self.chosen, self.fmt if self.kind is Kind.BOOK
                                                                    else None), view=self)
 
@@ -196,11 +212,8 @@ def register_commands(bot: SherpaBot) -> None:
             await reply(interaction, f"Nothing found for “{clip(query, 80)}”. Try a different spelling?")
             return
         view = ResultsView(bot, kind, results, interaction.user.id, fmt)
-        view.chosen = results[0]
-        view.request_button.disabled = results[0].in_library
-        if results[0].in_library:
-            view.request_button.label = "Already here or requested"
-        await reply(interaction, f"{len(results)} result(s). Pick one, then press Request.",
+        view.choose(0)
+        await reply(interaction, f"{len(results)} result(s). The first is selected; pick another from the menu if it isn't the one, then press Request.",
                     embed=result_embed(results[0], fmt if kind is Kind.BOOK else None), view=view)
 
     def media_command(kind: Kind, name: str, description: str):

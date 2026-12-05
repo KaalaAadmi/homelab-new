@@ -83,7 +83,7 @@ Every web UI is also at `https://<name>.<HOME_DOMAIN>` through Caddy (see "Local
 | `neohabit` | Neohabit habit tracker | 8284 | habits |
 | `code-server` | VS Code in the browser (sees `~/homelab` and `~/projects` only) | 8443 | code |
 | `vaultwarden` | Vaultwarden password manager (Bitwarden apps) | 8222 | vault |
-| `ops` | Dozzle (container logs), Diun (update alerts to Discord), read-only socket proxy | 9999 | logs |
+| `ops` | Dozzle (container logs), Diun (update alerts to Discord), read-only socket proxy | none (only via `logs`) | logs |
 | `scrutiny` | Scrutiny: SSD health, warns before a drive fails | 8087 | disks |
 | `obsidian-livesync` | CouchDB + livesync-bridge (Markdown copy of the vault in `~/vault`) | 5984 | couchdb |
 
@@ -146,6 +146,15 @@ sudo ufw enable
 ```
 If a smart-home device stops being found, its integration may need one more port from the LAN.
 
+**Still on Fedora?** Fedora uses firewalld, not ufw; never run both. The firewalld equivalent:
+```bash
+sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0
+sudo firewall-cmd --permanent --zone=home --add-source=192.168.1.0/24
+sudo firewall-cmd --permanent --zone=home --add-port={8123/tcp,5353/udp,5540/udp,8097/tcp}
+sudo firewall-cmd --reload && sudo firewall-cmd --get-active-zones
+```
+(The `home` zone already allows SSH.)
+
 **3. A login in front of apps that have none.** Caddy asks for an Authentik login before showing
 Glance, Prometheus, Tdarr, llama-swap, SearXNG, Komf, Bazarr, Mylar3, Boxarr, Blockbusterr,
 SuggestArr, Zigbee2MQTT, Dozzle and Scrutiny (`import protected` in the Caddyfile). Set it up once:
@@ -154,7 +163,10 @@ SuggestArr, Zigbee2MQTT, Dozzle and Scrutiny (`import protected` in the Caddyfil
    Cookie domain `<HOME_DOMAIN>`.
 2. Applications → Create an application `Homelab` using that provider. Under its Policy bindings,
    allow only your own account (or a `homelab-admins` group), so flatmates' accounts can't get in.
-3. Outposts → edit **authentik Embedded Outpost** → add the `Homelab` application.
+3. Outposts → edit **authentik Embedded Outpost** → add the `Homelab` application. In the same
+   dialog open **Advanced settings** and set `authentik_host: https://auth.<HOME_DOMAIN>/`
+   (a full URL). Authentik can't tell its own address, and if this stays `http://localhost`, every
+   protected page sends you to `http://localhost/application/o/authorize/...`, which doesn't load.
 4. `cd ~/homelab/docker/caddy && docker compose restart`. Opening e.g. `https://tdarr.<HOME_DOMAIN>`
    should now show the Authentik login first.
 
@@ -210,6 +222,27 @@ EOF
 systemctl --user daemon-reload && systemctl --user enable --now postgres-backup.timer
 sudo loginctl enable-linger $USER     # so it runs even when you're not logged in
 ```
+Check it worked: `systemctl --user list-timers postgres-backup.timer` shows the next run, and
+`journalctl --user -u postgres-backup` shows the last one.
+
+**Get told when a backup fails.** Uptime Kuma can't see a backup from outside, so the script checks
+in with it instead (a *Push* monitor). It reports "down" straight away if a dump fails, and if it
+doesn't check in at all for 25 hours (box off, timer broken), Uptime Kuma marks it down by itself.
+Either way you get a message in `#alerts`.
+1. Set up Uptime Kuma's Discord notification for `#alerts` first (Discord → Wiring `#alerts`,
+   below), so the new monitor can use it.
+2. Uptime Kuma → **+ Add New Monitor**: Monitor Type **Push**, Friendly Name `Postgres backup`,
+   **Heartbeat Interval `90000`** seconds (25 hours), Retries `0`. Under Notifications, tick the
+   `#alerts` Discord one. Copy the **Push URL**, then Save.
+3. In `docker/postgres/.env`, set `BACKUP_PUSH_URL` to that URL with `localhost:3001` as the host:
+   `BACKUP_PUSH_URL=http://localhost:3001/api/push/<token>`. Leave off the `?status=up...` part
+   or keep it; the script adds its own.
+4. Run it once by hand: `~/homelab/docker/postgres/backup.sh`. The monitor turns green with
+   "N databases backed up". (Until the first check-in it shows Pending, not Down.)
+5. Optional test of the alert: Pause the monitor, set Heartbeat Interval to `60`, Resume, wait two
+   minutes: `#alerts` gets a "down" message. Run the script again to clear it, and put the
+   interval back to `90000`.
+
 Upgrading Postgres to a new major version upgrades every app's database at once: dump first,
 and read the release notes.
 
@@ -368,13 +401,18 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
    **[Anime] Remux-1080p** profile that Recyclarr creates.
    Download client Deluge: host `gluetun`, port `8112`, label `radarr` / `sonarr` / `lidarr`,
    and tick **Remove Completed** so the app clears finished downloads after importing them.
-4. **Mylar3** (port 8090). Comic location `/data/media/comics`.
-   Download client Deluge: host `gluetun`, port `8112`, label `mylar`.
+4. **Mylar3** (port 8090). Comic location `/data/media/comics`. Mylar3 talks to Deluge's daemon,
+   not its web page, so it needs a daemon login: in Deluge → Preferences → Daemon tick **Allow Remote
+   Connections**; then on the box run `echo "mylar:$(openssl rand -hex 16):10" >> ~/volumes/deluge/auth`,
+   note the password (`tail -1 ~/volumes/deluge/auth`) and `docker restart deluge`.
+   Mylar3 download client Deluge: host `gluetun:58846`, user `mylar`, that password, label `mylar`.
 5. **Bazarr** (port 6767). Radarr `radarr:7878`, Sonarr `sonarr:8989` (API keys from each app's
    Settings → General). It sees the same `/data/media` paths, so no path mapping is needed.
 6. **Jellyfin** (port 8096). Libraries: `/data/media/movies`, `/data/media/tv`, `/data/media/music`.
 7. **Seerr** (port 5055). Jellyfin `http://jellyfin:8096`, Radarr `http://radarr:7878`,
-   Sonarr `http://sonarr:8989`.
+   Sonarr `http://sonarr:8989`. If it warns that `/app/config` isn't mounted: the named volume
+   copied the image's empty `DOCKER` marker file. Data is saved; clear the warning with
+   `docker exec seerr rm /app/config/DOCKER && docker restart seerr`.
 8. **Chaptarr** (port 8789). Root folders `/data/media/books` (ebooks) and `/data/media/audiobooks`.
    Download client Deluge: host `gluetun`, port `8112`, label `chaptarr`, **Remove Completed** on.
    It's beta software: expect the odd rough edge.
@@ -400,7 +438,7 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
       categories you follow, so new chapters arrive by themselves.
     - Chapters land in `~/data/media/manga` as `.cbz` files and show up in Kavita's Manga library
       after its next scan. Read in Kavita; Suwayomi is only the downloader.
-13. **Komf** (port 8086). Put `KAVITA_API_KEY` (Kavita → your user → Settings → API Key) and
+13. **Komf** (port 8086). Put `KAVITA_API_KEY` (Kavita → Settings → Auth Keys / OPDS → + New, named `komf`) and
     `COMICVINE_API_KEY` in `.env`, then `docker compose up -d`. It fills in summaries, genres and
     covers for new series automatically (MangaUpdates first, then AniList, then ComicVine for
     comics). If it picks the wrong series, its browser extension lets you fix the match from
@@ -440,7 +478,7 @@ Check the VPN: `docker exec gluetun wget -qO- https://ipinfo.io` should show the
   login on first visit. Add the **Filesystem (local disk)** music provider with the path `/media/music`
   (Lidarr's folder, read-only), and any streaming service you use. In Home Assistant add the
   **Music Assistant** integration (server `http://localhost:8095`): Home Assistant's speakers, including the
-  Voice PE with the Edifier on its jack, then show up as players, and YETI can play music through Home
+  Voice PE with the Acton III on its jack, then show up as players, and YETI can play music through Home
   Assistant. Speakers fetch the audio from port 8097, which is why ufw allows it from the home network.
   On your phone, listen to the same library through Jellyfin (Finamp on iPhone and Android).
 - **ESPHome** (`https://esphome.<HOME_DOMAIN>`, port 6052, behind the Authentik login). Used to build and flash
@@ -471,24 +509,73 @@ You pick a result from a menu and press **Request**. Nothing waits for your appr
 downloaded, Sherpa posts in #now-available and mentions whoever asked. Sherpa can search, request
 and read; it has no code that deletes anything, so nobody (YETI included) can remove files through it.
 
-**1. Make the server.** Discord → + → Create My Own → name it `Homelab`. User Settings → Advanced →
-turn on **Developer Mode** (so right-click shows Copy ID). Then:
+**1. Make the server.** Discord → + → Create My Own → For me and my friends → name it `Base Camp`
+(any name works: Sherpa only uses IDs). Delete the default channels. User Settings → Advanced →
+turn on **Developer Mode** (so right-click shows Copy ID). Turn on two-factor login for your own
+Discord account (User Settings → My Account), since the owner account can do everything.
 
-- Roles: **Admin** (you), **Household** (girlfriend, flatmates), **Bots** (Sherpa, later YETI).
-  Server Settings → Roles → @everyone: turn off **Create Invite**, so only you invite people.
-- Category **Media**, visible to Household: `#requests` (use the commands here), `#now-available`
-  (Sherpa posts; for Household turn off **Send Messages** in this channel), `#downloads` (chat about
-  what's coming; `/downloads` itself answers privately anywhere).
-- Category **Admin**, visible only to Admin and Bots (category → Edit → Permissions → @everyone: no
-  View Channel): `#alerts` (Uptime Kuma and Scrutiny webhooks), `#updates` (Diun's webhook,
-  `DISCORD_WEBHOOK_URL` in `ops/.env`), `#yeti` (for the YETI bot, later).
+Roles (Server Settings → Roles), in this order from the top:
+
+| Role | Who | Permissions |
+|---|---|---|
+| **Admin** | you | none needed: as the owner you already have every permission. Don't tick **Administrator**: the role only unlocks Sherpa's admin commands and the Admin channels, and anyone you ever gave it to would get the whole server |
+| **Bots** | Sherpa | none: each bot's permissions come from its invite link (a role named after the bot). The role is only a label. Don't give it to the YETI bot: its access is set channel by channel (below) |
+| **Household** | girlfriend, flatmates | View Channels, Send Messages, Send Messages in Threads, Read Message History, Embed Links, Attach Files, Add Reactions, Use External Emoji, **Use Application Commands** (without it the slash commands don't show) |
+| **@everyone** | anyone who joins | turn **everything** off, including View Channels and Create Invite: a newcomer sees only `#welcome` until you give them Household, and only you can invite |
+
+Channels (Edit Channel → Permissions for each override):
+
+- **`#welcome`**, at the top, outside any category. Override for @everyone: View Channel and Read
+  Message History on, Send Messages off. Post and pin: what Sherpa does and how to request, that
+  YETI (later) reads the channels it can see but doesn't store them, that private answers come by
+  DM, and that `/link` ties their Discord to their YETI account.
+- Category **Media** (override: Household View Channel on): `#requests` (use the commands here),
+  `#now-available` (Sherpa posts; override Household Send Messages off).
+- Category **House** (Household View Channel on): `#yeti`, for shared house things with YETI
+  (shopping list, music, "is the washer done"). Everyone in Household reads everything here,
+  questions and answers alike: Discord can't hide channel messages from members, and private
+  threads don't help (the server owner and anyone with Manage Threads still sees them). Anything
+  personal goes in a **DM to the YETI bot**; private answers (health, money, notes) only ever go by
+  DM. For that, each person turns on Base Camp → Privacy Settings → **Allow direct messages from
+  server members**, or the bot can't DM them (Discord error 50007). Add a `#general` only if the
+  house would really use it instead of its group chat.
+- Category **Admin** (no override for Household; Admin View Channel on): `#alerts` (Uptime
+  Kuma and Scrutiny webhooks), `#updates` (Diun's webhook, `DISCORD_WEBHOOK_URL` in `ops/.env`),
+  `#homelab` (you and YETI: homelab questions and triage, later).
+  Mute `#updates` (frequent, never urgent) and keep notifications on for `#alerts` (rare, act on it).
+
+**Wiring `#alerts`.** Nothing posts there until you do this:
+- **Uptime Kuma:** in `#alerts`, Edit Channel → Integrations → Webhooks → New Webhook `Uptime Kuma`
+  → Copy URL. Uptime Kuma → Settings → Notifications → Setup Notification → type **Discord**,
+  paste the URL, turn on **Default enabled** and **Apply on all existing monitors**, Test, Save.
+  It only alerts on monitors you have added (Other apps → Uptime Kuma), plus the backup check
+  (Postgres → Backups).
+- **Scrutiny:** a second webhook in `#alerts` named `Scrutiny`. From its URL
+  `https://discord.com/api/webhooks/<id>/<token>`, set `SCRUTINY_NOTIFY_URLS=discord://<token>@<id>`
+  in `docker/scrutiny/.env` (token first), `docker compose up -d`, then test from the box:
+  `curl -X POST http://localhost:8087/api/health/notify`.
+- Speedtest Tracker: leave it out. Its Discord channel is deprecated and its plain webhook doesn't
+  format for Discord; YETI reads its results instead.
+
+**The YETI bot sees only the channels you choose** (when you add it later):
+1. Server Settings → Roles → **YETI** (the role Discord made for the bot) → turn **View Channels** off.
+   It now sees nothing, because @everyone can't either.
+2. In `#welcome`: Permissions → + → YETI → View Channel **✗** (otherwise it inherits @everyone's view).
+3. In each channel it should use (for example `#yeti`, `#homelab`, `#requests`): Permissions → + →
+   YETI → ✓ View Channel, Read Message History, Send Messages, Send Messages in Threads, Embed
+   Links, Add Reactions.
+4. Check: Server Settings → Roles → YETI → ⋯ → **View Server As Role** lists only those channels.
+5. Put the same channel IDs in YETI's `DISCORD_ALLOWED_CHANNEL_IDS`: the bot also ignores every
+   other channel in code, in case a permission is ever changed by mistake.
 
 **2. Make the bot.** discord.com/developers/applications → New Application `Sherpa` →
 - **Bot**: Reset Token, copy it into `sherpa/.env` as `DISCORD_TOKEN`. Turn **Public Bot** off.
   Leave all three Privileged Gateway Intents off: Sherpa doesn't read messages.
 - **OAuth2 → URL Generator**: scopes `bot` and `applications.commands`; bot permissions
-  **View Channels**, **Send Messages**, **Embed Links**. Open the URL, pick Homelab, then give
+  **View Channels**, **Send Messages**, **Embed Links**. Open the URL, pick Base Camp, then give
   Sherpa the Bots role.
+- Optional: Server Settings → Integrations → Sherpa → Manage: allow its commands only in `#requests`,
+  so requests stay in one place. (`/downloads` and `/mine` answer privately anyway.)
 
 **3. Fill in `sherpa/.env`.** Right-click → Copy ID for the server, yourself, the Admin and
 Household roles and `#now-available`. In Mylar3: Settings → Web Interface → API → enable,
@@ -523,9 +610,13 @@ YETI uses the same thing through Sherpa's API (`http://<k8plus>:8320`, Tailscale
 
 ## Other apps
 
+- **Portainer** (`https://portainer.<HOME_DOMAIN>` or `https://<k8plus>:9443`). The first-run page needs
+  the setup token Portainer prints at start: `docker logs portainer 2>&1 | grep setup_token`. Create the
+  admin within 5 minutes of the container starting; after that it locks the page, and
+  `docker restart portainer` gives you a new token and a new 5 minutes.
 - **openGym** (`https://gym.<HOME_DOMAIN>`). Passkeys only work at the exact name in `RP_ID` and
   `ORIGIN`, over HTTPS, so always open it through Caddy. The first account becomes admin;
-  `INVITE_ONLY=true` keeps everyone else out unless you invite them. The AI coach is off.
+  Create your own profile first with `INVITE_ONLY=0` (it becomes admin), then set `INVITE_ONLY=1` and `docker compose up -d`: everyone else then needs an invite from the admin page. The AI coach is off.
 - **Neohabit** (`https://habits.<HOME_DOMAIN>`). After everyone has an account, set
   `DISABLE_SIGNUP=true` and `docker compose up -d`.
 - **Kan** (`https://kan.<HOME_DOMAIN>`). Same: set `DISABLE_SIGN_UP=true` once accounts exist.

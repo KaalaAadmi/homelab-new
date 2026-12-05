@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -85,7 +86,11 @@ class SeerrClient(_Http):
         super().__init__(url, {"X-Api-Key": api_key}, **kw)
 
     async def search(self, query: str, kind: Kind, limit: int = 10) -> list[Result]:
-        data = await self._call("GET", "/api/v1/search", params={"query": query, "page": 1}) or {}
+        # Seerr rejects reserved characters in the query, including the "+" that httpx uses for
+        # spaces, so encode it the way a browser's encodeURIComponent would (space -> %20, every
+        # reserved character escaped) and build the query string by hand.
+        q = quote(query.strip(), safe="-_.!~*'()")
+        data = await self._call("GET", f"/api/v1/search?query={q}&page=1") or {}
         out: list[Result] = []
         for it in data.get("results", []):
             mt = it.get("mediaType")

@@ -22,6 +22,11 @@ services:
       - /run/udev:/run/udev:ro
       - ${APPDATA:-${HOME}/volumes}/scrutiny/config:/opt/scrutiny/config:Z
       - ${APPDATA:-${HOME}/volumes}/scrutiny/influxdb:/opt/scrutiny/influxdb:Z
-    ports:
-      - 8087:8080       # 8080 is Zigbee2MQTT's
+    # No published port: only reachable through https://disks.<HOME_DOMAIN> (Authentik login), via the homelab network.
+    networks:
+      - homelab
     restart: unless-stopped
+
+networks:
+  homelab:
+    external: true

@@ -12,8 +12,7 @@ services:
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro,z
       - prometheus-data:/prometheus     # named volume: avoids permission errors (runs as nobody)
-    ports:
-      - 9898:9090
+    # No published port: only reachable through https://prometheus.<HOME_DOMAIN> (Authentik login), via the homelab network.
     networks:
       - homelab
     restart: unless-stopped

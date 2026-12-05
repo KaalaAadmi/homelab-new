@@ -7,9 +7,9 @@
       "url": "http://couchdb:5984",
       "database": "obsidian",
       "username": "obsidian",
-      "password": "SAME AS COUCHDB_PASSWORD IN .env",
-      "passphrase": "YOUR LIVESYNC END-TO-END ENCRYPTION PASSPHRASE",
-      "obfuscatePassphrase": "SAME PASSPHRASE IF 'OBFUSCATE PROPERTIES' IS ON, ELSE EMPTY",
+      "password": "CHANGE_ME",
+      "passphrase": "CHANGE_ME",
+      "obfuscatePassphrase": "",
       "baseDir": "",
       "useRemoteTweaks": true
     },

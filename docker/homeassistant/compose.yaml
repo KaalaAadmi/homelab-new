@@ -41,8 +41,14 @@ services:
     image: ghcr.io/esphome/esphome:stable
     container_name: esphome
     network_mode: host                 # finds devices with mDNS, flashes them over Wi-Fi
+    # Host networking means port 6052 is open on the box whatever Caddy does, so ESPHome keeps its
+    # own login as well as Authentik's. The new dashboard reads ESPHOME_*, the classic one the bare names.
     environment:
       TZ: ${TZ:-Europe/Dublin}
+      ESPHOME_USERNAME: ${ESPHOME_USERNAME:-admin}
+      ESPHOME_PASSWORD: ${ESPHOME_PASSWORD:?set ESPHOME_PASSWORD in .env}
+      USERNAME: ${ESPHOME_USERNAME:-admin}
+      PASSWORD: ${ESPHOME_PASSWORD:?set ESPHOME_PASSWORD in .env}
     volumes:
       - ${APPDATA:-${HOME}/volumes}/esphome:/config:Z
       - /etc/localtime:/etc/localtime:ro
@@ -88,13 +94,15 @@ services:
       - /run/udev:/run/udev:ro
     devices:
       - ${ZIGBEE_DEVICE:-/dev/ttyACM0}:/dev/ttyACM0
-    ports:
-      - 8080:8080                      # Zigbee2MQTT web UI
+    # No published port: only reachable through https://zigbee.<HOME_DOMAIN> (Authentik login), via the homelab network.
     depends_on:
       - mosquitto
     networks:
       - homeassistant
+      - homelab
     restart: unless-stopped
 
 networks:
   homeassistant: {}
+  homelab:
+    external: true

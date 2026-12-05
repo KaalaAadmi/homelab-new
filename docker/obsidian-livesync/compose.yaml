@@ -16,11 +16,14 @@ services:
       COUCHDB_PASSWORD: ${COUCHDB_PASSWORD:?set COUCHDB_PASSWORD in .env}
     volumes:
       - ${APPDATA:-${HOME}/volumes}/couchdb/data:/opt/couchdb/data:Z
-      - ./livesync.ini:/opt/couchdb/etc/local.d/livesync.ini:ro,z
+      # Not read-only: CouchDB's start script sets the owner and permissions of everything under
+      # its config folder and exits silently (code 1, no logs) if it can't.
+      - ./livesync.ini:/opt/couchdb/etc/local.d/livesync.ini:z
     ports:
       - 5984:5984
     healthcheck:
-      test: ["CMD-SHELL", "curl -fs http://localhost:5984/_up | grep -q '\"status\":\"ok\"'"]
+      # require_valid_user (livesync.ini) puts /_up behind the login too, so the check signs in
+      test: ["CMD-SHELL", "curl -fs -u \"$${COUCHDB_USER}:$${COUCHDB_PASSWORD}\" http://localhost:5984/_up | grep -q '\"status\":\"ok\"'"]
       start_period: 60s
       interval: 30s
       timeout: 10s
@@ -31,6 +34,7 @@ services:
     build:
       context: https://github.com/vrtmrz/livesync-bridge.git#main
     image: localhost/livesync-bridge:latest
+    pull_policy: build      # built here; never try to pull it from a registry
     container_name: livesync-bridge
     volumes:
       - ${APPDATA:-${HOME}/volumes}/livesync-bridge/dat:/app/dat:Z     # config.json lives here

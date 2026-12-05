@@ -14,8 +14,7 @@ services:
       - /etc/localtime:/etc/localtime:ro
     extra_hosts:
       - host.docker.internal:host-gateway   # lets the monitor widgets check each service's port
-    ports:
-      - 8081:8080
+    # No published port: only reachable through https://glance.<HOME_DOMAIN> (Authentik login), via the homelab network.
     networks:
       - dashboard
       - homelab

@@ -20,6 +20,20 @@
 	}
 }
 
+# Same login, for an app with no published port: Caddy reaches it by container name on the
+# homelab network (e.g. dozzle:8080), so there is no way around the login via homelab:<port>.
+(protected_container) {
+	route {
+		reverse_proxy /outpost.goauthentik.io/* host.docker.internal:9000
+		forward_auth host.docker.internal:9000 {
+			uri /outpost.goauthentik.io/auth/caddy
+			copy_headers X-Authentik-Username X-Authentik-Groups X-Authentik-Email X-Authentik-Name X-Authentik-Uid
+			trusted_proxies private_ranges
+		}
+		reverse_proxy {args[0]}
+	}
+}
+
 *.{$HOME_DOMAIN} {
 	tls {
 		dns cloudflare {$CLOUDFLARE_API_TOKEN}
@@ -49,11 +63,11 @@
 	}
 	@mylar host mylar.{$HOME_DOMAIN}
 	handle @mylar {
-		import protected 8090
+		import protected_container mylar3:8090
 	}
 	@bazarr host bazarr.{$HOME_DOMAIN}
 	handle @bazarr {
-		import protected 6767
+		import protected_container bazarr:6767
 	}
 	@prowlarr host prowlarr.{$HOME_DOMAIN}
 	handle @prowlarr {
@@ -69,7 +83,7 @@
 	}
 	@komf host komf.{$HOME_DOMAIN}
 	handle @komf {
-		import protected 8086
+		import protected_container komf:8085
 	}
 	@comics host comics.{$HOME_DOMAIN}
 	handle @comics {
@@ -85,19 +99,19 @@
 	}
 	@suggestarr host suggestarr.{$HOME_DOMAIN}
 	handle @suggestarr {
-		import protected 5000
+		import protected_container suggestarr:5000
 	}
 	@boxarr host boxarr.{$HOME_DOMAIN}
 	handle @boxarr {
-		import protected 8888
+		import protected_container boxarr:8888
 	}
 	@blockbusterr host blockbusterr.{$HOME_DOMAIN}
 	handle @blockbusterr {
-		import protected 9091
+		import protected_container blockbusterr:9090
 	}
 	@tdarr host tdarr.{$HOME_DOMAIN}
 	handle @tdarr {
-		import protected 8265
+		import protected_container tdarr:8265
 	}
 	@jellydash host jellydash.{$HOME_DOMAIN}
 	handle @jellydash {
@@ -119,7 +133,7 @@
 	}
 	@zigbee host zigbee.{$HOME_DOMAIN}
 	handle @zigbee {
-		import protected 8080
+		import protected_container zigbee2mqtt:8080
 	}
 	@adguard host adguard.{$HOME_DOMAIN}
 	handle @adguard {
@@ -207,13 +221,13 @@
 	}
 	@llama host llama.{$HOME_DOMAIN}
 	handle @llama {
-		import protected 8099
+		import protected_container llama-swap:8080
 	}
 
 	# Admin
 	@glance host glance.{$HOME_DOMAIN}
 	handle @glance {
-		import protected 8081
+		import protected_container glance:8080
 	}
 	@grafana host grafana.{$HOME_DOMAIN}
 	handle @grafana {
@@ -221,7 +235,7 @@
 	}
 	@prometheus host prometheus.{$HOME_DOMAIN}
 	handle @prometheus {
-		import protected 9898
+		import protected_container prometheus:9090
 	}
 	@speedtest host speedtest.{$HOME_DOMAIN}
 	handle @speedtest {
@@ -229,11 +243,11 @@
 	}
 	@logs host logs.{$HOME_DOMAIN}
 	handle @logs {
-		import protected 9999
+		import protected_container dozzle:8080
 	}
 	@disks host disks.{$HOME_DOMAIN}
 	handle @disks {
-		import protected 8087
+		import protected_container scrutiny:8080
 	}
 	@uptime host uptime.{$HOME_DOMAIN}
 	handle @uptime {

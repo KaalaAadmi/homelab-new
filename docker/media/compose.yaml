@@ -56,6 +56,15 @@ services:
       SERVER_COUNTRIES: ${VPN_COUNTRIES:-Switzerland,Netherlands}
       FIREWALL_OUTBOUND_SUBNETS: 172.30.0.0/24
       UPDATER_PERIOD: 24h
+    # The image's own check gives up after ~25 s, but the first server sometimes times out
+    # (60 s) before the next one connects. A longer start period lets Deluge, Prowlarr,
+    # Suwayomi and FlareSolverr wait instead of failing on the first try.
+    healthcheck:
+      test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      start_period: 180s
+      retries: 3
     volumes:
       - ${APPDATA:-${HOME}/volumes}/gluetun:/gluetun:Z
     ports:
@@ -182,11 +191,11 @@ services:
     volumes:
       - ${APPDATA:-${HOME}/volumes}/mylar3:/config:Z
       - ${DATA:-${HOME}/data}:/data:z
-    ports:
-      - 8090:8090
+    # No published port: only reachable through https://mylar.<HOME_DOMAIN> (Authentik login), via the homelab network.
     networks:
       media:
         ipv4_address: 172.30.0.16
+      homelab: {}
     restart: unless-stopped
 
   bazarr:
@@ -197,11 +206,11 @@ services:
     volumes:
       - ${APPDATA:-${HOME}/volumes}/bazarr:/config:Z
       - ${DATA:-${HOME}/data}/media:/data/media:z
-    ports:
-      - 6767:6767
+    # No published port: only reachable through https://bazarr.<HOME_DOMAIN> (Authentik login), via the homelab network.
     networks:
       media:
         ipv4_address: 172.30.0.17
+      homelab: {}
     restart: unless-stopped
 
   seerr:
@@ -230,6 +239,8 @@ services:
       - ${APPDATA:-${HOME}/volumes}/jellyfin/config:/config:Z
       - ${APPDATA:-${HOME}/volumes}/jellyfin/cache:/cache:Z
       - ${DATA:-${HOME}/data}/media:/data/media:ro,z
+    devices:
+      - /dev/dri:/dev/dri   # the Radeon iGPU, for hardware transcoding (VAAPI)
     ports:
       - 8096:8096
     networks:
@@ -300,10 +311,10 @@ services:
     volumes:
       - ${APPDATA:-${HOME}/volumes}/komf:/config:Z
       - ./komf/application.yml:/config/application.yml:ro,z
-    ports:
-      - 8086:8085       # 8085 is Miniflux's
+    # No published port: only reachable through https://komf.<HOME_DOMAIN> (Authentik login), via the homelab network.
     networks:
       - media
+      - homelab
     restart: unless-stopped
 
   recyclarr:
@@ -333,8 +344,7 @@ services:
       SUGGESTARR_PORT: 5000
     volumes:
       - ${APPDATA:-${HOME}/volumes}/suggestarr:/app/config/config_files:Z
-    ports:
-      - 5000:5000
+    # No published port: only reachable through https://suggestarr.<HOME_DOMAIN> (Authentik login), via the homelab network.
     networks:
       - media           # Jellyfin http://jellyfin:8096, Seerr http://seerr:5055
       - homelab         # LiteLLM http://litellm:4000/v1 (its own "suggestarr" key)
@@ -347,10 +357,10 @@ services:
       TZ: ${TZ:-Europe/Dublin}
     volumes:
       - ${APPDATA:-${HOME}/volumes}/boxarr:/config:Z
-    ports:
-      - 8888:8888
+    # No published port: only reachable through https://boxarr.<HOME_DOMAIN> (Authentik login), via the homelab network.
     networks:
       - media           # Radarr http://radarr:7878
+      - homelab
     restart: unless-stopped
 
   blockbusterr:
@@ -360,10 +370,10 @@ services:
       TZ: ${TZ:-Europe/Dublin}
     volumes:
       - blockbusterr-data:/app/data
-    ports:
-      - 9091:9090       # 9090 is Cockpit on Fedora
+    # No published port: only reachable through https://blockbusterr.<HOME_DOMAIN> (Authentik login), via the homelab network.
     networks:
       - media           # Radarr http://radarr:7878, Sonarr http://sonarr:8989, Seerr http://seerr:5055
+      - homelab
     restart: unless-stopped
 
   tdarr:
@@ -389,11 +399,12 @@ services:
       - ${DATA:-${HOME}/data}/media:/media:z
     devices:
       - /dev/dri:/dev/dri   # the Radeon iGPU, for hardware encoding (VAAPI)
-    ports:
-      - 8265:8265       # web UI
-      - 8266:8266       # server (only needed if a second node joins later, e.g. the AI box)
+    # No published port: only reachable through https://tdarr.<HOME_DOMAIN> (Authentik login), via the homelab network.
+    # Port 8266 (Tdarr's server, for extra nodes) is closed too: its API has no login. If the AI box
+    # ever joins as a node, turn on Tdarr's auth first, then publish 8266 again.
     networks:
       - media
+      - homelab
     restart: unless-stopped
 
   jellydash:

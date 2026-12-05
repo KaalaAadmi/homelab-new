@@ -314,11 +314,11 @@
                 icon: di:lidarr
               - title: Mylar3
                 url: https://mylar.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:8090
+                check-url: http://mylar3:8090
                 icon: di:mylar
               - title: Bazarr
                 url: https://bazarr.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:6767
+                check-url: http://bazarr:6767
                 icon: di:bazarr
               - title: Prowlarr
                 url: https://prowlarr.${HOME_DOMAIN}
@@ -346,19 +346,19 @@
                 icon: di:readarr
               - title: SuggestArr
                 url: https://suggestarr.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:5000
+                check-url: http://suggestarr:5000
                 icon: di:suggestarr
               - title: Boxarr
                 url: https://boxarr.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:8888
+                check-url: http://boxarr:8888
                 icon: di:radarr
               - title: Blockbusterr
                 url: https://blockbusterr.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:9091
+                check-url: http://blockbusterr:9090
                 icon: di:trakt
               - title: Tdarr
                 url: https://tdarr.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:8265
+                check-url: http://tdarr:8265
                 icon: di:tdarr
               - title: Jellydash
                 url: https://jellydash.${HOME_DOMAIN}
@@ -379,7 +379,7 @@
                 icon: di:grafana
               - title: Prometheus
                 url: https://prometheus.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:9898
+                check-url: http://prometheus:9090
                 icon: di:prometheus
               - title: AdGuard Home
                 url: https://adguard.${HOME_DOMAIN}
@@ -387,7 +387,7 @@
                 icon: di:adguard-home
               - title: Zigbee2MQTT
                 url: https://zigbee.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:8080
+                check-url: http://zigbee2mqtt:8080
                 icon: di:zigbee2mqtt
               - title: Speedtest
                 url: https://speedtest.${HOME_DOMAIN}
@@ -399,7 +399,7 @@
                 icon: di:dozzle
               - title: Scrutiny
                 url: https://disks.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:8087
+                check-url: http://scrutiny:8080
                 icon: di:scrutiny
               - title: Music Assistant
                 url: https://music.${HOME_DOMAIN}
@@ -443,7 +443,7 @@
                 icon: di:searxng
               - title: llama-swap
                 url: https://llama.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:8099
+                check-url: http://llama-swap:8080
                 icon: di:llama-cpp
 
         # - type: markets

@@ -34,10 +34,12 @@ services:
       DOZZLE_NO_ANALYTICS: "true"
       DOZZLE_ENABLE_ACTIONS: "false"    # no start/stop buttons
       DOZZLE_ENABLE_SHELL: "false"      # no shell into containers
+    volumes:
+      - ${APPDATA:-${HOME}/volumes}/dozzle:/data:Z   # Dozzle's own settings
     depends_on:
       - socket-proxy
-    ports:
-      - 9999:8080
+    # No published port on purpose: Caddy reaches dozzle:8080 over the homelab network, so the
+    # only way in is https://logs.<HOME_DOMAIN> through the Authentik login.
     networks:
       - ops
       - homelab

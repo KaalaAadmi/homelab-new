@@ -3,3 +3,6 @@
 *.env
 __pycache__/
 .pytest_cache/
+<file>
+docker/obsidian-livesync/livesync-bridge.config.json
+docker/obsidian-livesync/livesync1.ini
