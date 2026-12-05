@@ -78,6 +78,7 @@ Every web UI is also at `https://<name>.<HOME_DOMAIN>` through Caddy (see "Local
 | `kan` | Kan boards (Trello-style) | 3005 | kan |
 | `paperless` | Paperless-ngx: searchable scans and PDFs (bills, letters, warranties) | 8010 | docs |
 | `mealie` | Mealie: recipes, meal plans, shopping lists | 9925 | recipes |
+| `shotlisted` | ShotListed: reel plans and captions (code in `~/projects/shot-listed`, built here) | 3020 | shotlisted |
 | `n8n` | n8n automations | 5678 | n8n |
 | `opengym` | openGym workout tracker | 8283 | gym |
 | `neohabit` | Neohabit habit tracker | 8284 | habits |
@@ -607,6 +608,40 @@ stops counting it. If someone asks for it again later, it's theirs.
 YETI uses the same thing through Sherpa's API (`http://<k8plus>:8320`, Tailscale only,
 `Authorization: Bearer $SHERPA_API_TOKEN`): `GET /v1/search?kind=movie&q=…`, `POST /v1/request`,
 `GET /v1/requests`, `/v1/downloads`, `/v1/space`. Code and tests: `apps/sherpa`.
+
+## ShotListed
+
+Turns saved Instagram reels into shoot plans and writes captions for your final cuts. Photos and videos
+come from Immich; its database is `shotlisted` on the shared Postgres. The code lives in its own repo
+and the images are built on this box.
+
+1. Clone it next to your other code (the repo is private, so the box needs your GitHub login: an SSH key
+   added to GitHub, or `gh auth login`):
+   ```bash
+   git clone git@github.com:KaalaAadmi/shot-listed.git ~/projects/shot-listed
+   ```
+2. Database: `SHOTLISTED_DB_PASSWORD` is in `postgres/.env` once `make-env.py` has run; create it with
+   ```bash
+   cd ~/homelab/docker/postgres && docker compose up -d
+   docker exec postgres bash /docker-entrypoint-initdb.d/10-app-databases.sh
+   ```
+3. Fill in `docker/shotlisted/.env` (ENV-SETUP.md → shotlisted), then
+   ```bash
+   mkdir -p ~/volumes/shotlisted
+   cd ~/homelab/docker/shotlisted && docker compose up -d --build
+   docker compose logs -f          # web: "Ready"; worker: "models: OpenRouter (...)"
+   ```
+   The first build takes several minutes. Restart Caddy once so it picks up the new name:
+   `cd ~/homelab/docker/caddy && docker compose restart`.
+4. Open `https://shotlisted.<HOME_DOMAIN>`, sign in, and check Settings: Immich connected, OpenRouter key set.
+5. **The iOS Shortcut** is the only thing that comes in from outside. Cloudflare Zero Trust → the tunnel →
+   Public Hostname: `shotlisted.<your domain>` (not under `home.`) → `http://shotlisted-web:3000`. Then
+   Cloudflare → your domain → Security → WAF → Custom rules → **Block** when Hostname equals
+   `shotlisted.<your domain>` and NOT (URI Path equals `/api/inspirations` and Request Method equals `POST`).
+   Build the Shortcut as in the shot-listed README, pointing at `https://shotlisted.<your domain>/api/inspirations`.
+
+Updating: `cd ~/projects/shot-listed && git pull && cd ~/homelab/docker/shotlisted && docker compose up -d --build`.
+Database changes are applied when the web container starts.
 
 ## Other apps
 

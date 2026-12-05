@@ -46,6 +46,7 @@ DB_LINKS = {
     "SHERPA_DB_PASSWORD":      ("sherpa/.env", "DB_PASSWORD"),
     "PAPERLESS_DB_PASSWORD":   ("paperless/.env", "DB_PASSWORD"),
     "MEALIE_DB_PASSWORD":      ("mealie/.env", "DB_PASSWORD"),
+    "SHOTLISTED_DB_PASSWORD":  ("shotlisted/.env", "DB_PASSWORD"),
     "YETI_DB_PASSWORD":        (None, None),                    # used later by YETI
     "YETI_DEV_DB_PASSWORD":    (None, None),                    # YETI's dev copy
 }
@@ -73,6 +74,7 @@ GENERATED = {
     "dashboard/.env":         {"MY_SECRET_TOKEN": hexkey},
     "sherpa/.env":            {"SHERPA_API_TOKEN": hexkey},
     "paperless/.env":         {"SECRET_KEY": lambda: secrets.token_urlsafe(48), "ADMIN_PASSWORD": password},
+    "shotlisted/.env":        {"SHORTCUT_TOKEN": hexkey, "HOST_TOKEN": hexkey},
 }
 
 # ---- values that live in one stack and are copied to another once you've filled them in ------
@@ -98,6 +100,7 @@ def domain_values(d, email):
         "kan/.env":              {"BASE_URL": f"https://kan.{d}"},
         "paperless/.env":        {"BASE_URL": f"https://docs.{d}"},
         "mealie/.env":           {"BASE_URL": f"https://recipes.{d}"},
+        "shotlisted/.env":       {"APP_URL": f"https://shotlisted.{d}", "IMMICH_PUBLIC_URL": f"https://immich.{d}"},
         "n8n/.env":              {"N8N_HOST": f"n8n.{d}"},
         "neohabit/.env":         {"FRONTEND_URL": f"https://habits.{d}"},
         "opengym/.env":          {"RP_ID": f"gym.{d}", "ORIGIN": f"https://gym.{d}"},
@@ -149,6 +152,11 @@ MANUAL = {
                            "ADGUARD_PASSWORD": "the login you create in AdGuard's setup",
                            "IMMICH_API_KEY": "after first start: Immich -> Account Settings -> API Keys"},
     "homeassistant/.env": {"ZIGBEE_DEVICE": "ls /dev/serial/by-id/  once the dongle is plugged in"},
+    "shotlisted/.env":    {"IMMICH_API_KEY": "Immich -> Account Settings -> API Keys (permissions in shotlisted/.env.example)",
+                           "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": "clerk.com -> your ShotListed app -> API Keys",
+                           "CLERK_SECRET_KEY": "same page",
+                           "OWNER_USER_ID": "Clerk dashboard -> Users -> you (user_...)",
+                           "OPENROUTER_API_KEY": "openrouter.ai -> Keys: a key of its own, with credit"},
     "firefly/.importer.env": {"FIREFLY_III_ACCESS_TOKEN": "after first start: Firefly -> Profile -> OAuth -> Personal Access Token"},
 }
 OPTIONAL_EMPTY_OK = {

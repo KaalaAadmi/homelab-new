@@ -193,6 +193,13 @@
 	handle @code {
 		import proxy 8443
 	}
+	# ShotListed has its own login (Clerk); videos stream through it, so no buffering
+	@shotlisted host shotlisted.{$HOME_DOMAIN}
+	handle @shotlisted {
+		reverse_proxy host.docker.internal:3020 {
+			flush_interval -1
+		}
+	}
 
 	# AI
 	@litellm host litellm.{$HOME_DOMAIN}

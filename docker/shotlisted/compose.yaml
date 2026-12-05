@@ -1,0 +1,72 @@
+# ShotListed: turns saved Instagram reels into shoot plans and writes captions for your final cuts.
+# Code: github.com/KaalaAadmi/shot-listed, cloned to ~/projects/shot-listed (built here, not pulled).
+#
+#   shotlisted-web     the app: https://shotlisted.<HOME_DOMAIN> (Caddy), port 3020 (Tailscale).
+#                      Database "shotlisted" on the shared Postgres; tables are created on first start.
+#   shotlisted-worker  ffmpeg, yt-dlp and Whisper; claims jobs from the web app over the homelab
+#                      network and never touches Postgres.
+#
+# Photos and videos stay in Immich (reached on its published port 2283). Models: LLM_BASE_URL
+# (the AI box, later) first, OpenRouter if it fails. Only the iOS Shortcut comes in through the
+# Cloudflare Tunnel (README: ShotListed).
+#
+# Start postgres and immich first.
+#   docker compose up -d --build                      first time, and after every git pull in ~/projects/shot-listed
+
+name: shotlisted
+
+services:
+  shotlisted-web:
+    build:
+      context: ${SHOTLISTED_SRC:-${HOME}/projects/shot-listed}
+      dockerfile: web/Dockerfile
+      args:
+        # public by design: it is baked into the browser code
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?set NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY in .env}
+    image: homelab/shotlisted-web:local
+    container_name: shotlisted-web
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://shotlisted:${DB_PASSWORD:?set DB_PASSWORD in .env}@postgres:5432/shotlisted
+    extra_hosts:
+      - host.docker.internal:host-gateway   # Immich's published port
+    ports:
+      - 3020:3000      # the host firewall keeps it to Tailscale
+    networks:
+      - db
+      - homelab        # Caddy, cloudflared (http://shotlisted-web:3000) and the worker
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  shotlisted-worker:
+    build:
+      context: ${SHOTLISTED_SRC:-${HOME}/projects/shot-listed}
+      dockerfile: pipeline/Dockerfile
+    image: homelab/shotlisted-worker:local
+    container_name: shotlisted-worker
+    env_file: .env
+    environment:
+      SHOTLISTED_URL: http://shotlisted-web:3000
+      DATA_DIR: /data
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      # downloaded reels, the Whisper model (about 0.5 GB), and ig-cookies.txt if you use one.
+      # Create it yourself first (mkdir -p ~/volumes/shotlisted) so it's owned by you, not root.
+      - ${APPDATA:-${HOME}/volumes}/shotlisted:/data:Z
+    depends_on:
+      - shotlisted-web
+    networks:
+      - homelab
+    # Whisper and ffmpeg share the 8845HS with everything else
+    cpus: ${WORKER_CPUS:-4}
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  db:
+    external: true
+  homelab:
+    external: true

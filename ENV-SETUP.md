@@ -67,7 +67,7 @@ paste in a few keys, run it again to see what's left.
 |---|---|---|
 | `TZ`, `APPDATA`, `BACKUP_DIR` | `Europe/Dublin`, `${HOME}/volumes`, `${HOME}/volumes/postgres-backups` | leave |
 | `POSTGRES_PASSWORD` | random, 24 letters and digits | auto |
-| `AUTHENTIK_DB_PASSWORD` … `YETI_DB_PASSWORD` (15 lines, including Sherpa, Paperless, Mealie and `YETI_DEV_DB_PASSWORD`) | one random password each; the script copies each one into its app's `.env` | auto |
+| `AUTHENTIK_DB_PASSWORD` … `YETI_DB_PASSWORD` (16 lines, including Sherpa, Paperless, Mealie, ShotListed and `YETI_DEV_DB_PASSWORD`) | one random password each; the script copies each one into its app's `.env` | auto |
 
 `NEXTCLOUD_DB_PASSWORD` is the one you type by hand, into Nextcloud's web installer (see nextcloud below).
 
@@ -323,6 +323,24 @@ Paste the `$argon2id$...` output with every `$` doubled.
 | `BASE_URL` | `https://recipes.<domain>` | domain |
 | `ALLOW_SIGNUP` | `false`; invite people from the admin page | leave |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL` | optional: `http://litellm:4000/v1`, a LiteLLM virtual key, `yeti-fast` | you (optional) |
+
+## shotlisted  (start after postgres and immich)
+
+| Variable | Value | |
+|---|---|---|
+| `TZ`, `APPDATA`, `SHOTLISTED_SRC` | `Europe/Dublin`, `${HOME}/volumes`, `${HOME}/projects/shot-listed` | leave |
+| `DB_PASSWORD` | same as `SHOTLISTED_DB_PASSWORD` | auto |
+| `APP_URL`, `IMMICH_PUBLIC_URL` | `https://shotlisted.<domain>`, `https://immich.<domain>` | domain |
+| `IMMICH_URL` | `http://host.docker.internal:2283` | leave |
+| `IMMICH_API_KEY` | Immich → Account Settings → API Keys → New, named `shotlisted`, with the permissions listed in the example | after start (Immich) |
+| `IMMICH_LIBRARY_ALBUM_ID` | optional: only this album is the library | you (optional) |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | clerk.com → the ShotListed application → API Keys (a development instance is fine) | you |
+| `OWNER_USER_ID` | Clerk → Users → you (`user_…`) | you |
+| `SHORTCUT_TOKEN`, `HOST_TOKEN` | random; the Shortcut needs `SHORTCUT_TOKEN` | auto |
+| `OPENROUTER_API_KEY` | a key of its own with credit (the one in `ai/.env` is limited to free models) | you |
+| `LLM_BASE_URL`, `LLM_API_KEY` | empty until the AI box runs; then its URL, or `http://litellm:4000/v1` and the `shotlisted` virtual key | leave for now |
+| `LLM_*_MODEL`, `OPENROUTER_*_MODEL`, `MODEL_ROUTE_*`, `WHISPER_*`, `WORKER_CPUS` | as in the example | leave |
+| `IG_COOKIES_FILE`, `PEXELS_API_KEY`, `NTFY_TOPIC` | optional | you (optional) |
 
 ## ops (Dozzle, Diun)
 
