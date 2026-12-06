@@ -2,9 +2,19 @@
 # API keys come from docker/media/.env (SONARR_API_KEY, RADARR_API_KEY).
 # Profiles it creates:
 #   Sonarr: "WEB-1080p" for normal TV, "[Anime] Remux-1080p" for anime
-#   Radarr: "HD Bluray + WEB" for films
-# After the first sync, pick the profile per series/film in Sonarr/Radarr.
+#   Radarr: "HD Bluray + WEB" for films (no remuxes; 1080p, falling back to 720p Blu-ray)
+# Pick these profiles in Seerr (Settings -> Services) and per series/film in Sonarr/Radarr:
+# anything left on Radarr's own "HD - 720p/1080p" or "Any" profile still grabs 20-30 GB remuxes.
 # Try a dry run first:  docker exec recyclarr recyclarr sync --preview
+#
+# Space saving (on top of the TRaSH defaults):
+# - Size caps below. Sizes are MB per minute of runtime:
+#     films:    1080p up to 60 (a 2-hour film ~7 GB), aiming for 35 (~4 GB); 720p up to 35 (~4 GB)
+#     episodes: 1080p up to 45 (a 45-min episode ~2 GB), aiming for 25 (~1.1 GB); 720p up to 25
+#   Releases above the cap are rejected. "preferred" breaks ties between otherwise equal releases.
+# - x265/HEVC allowed at 1080p. TRaSH blocks it (-10000) for compatibility with old players;
+#   it's about half the size of x264 for the same picture, and Jellyfin plays it fine.
+# To go back to TRaSH's sizes, delete a "qualities:" block; to block x265 again, delete its entry.
 
 sonarr:
   sonarr:
@@ -12,6 +22,18 @@ sonarr:
     api_key: !env_var SONARR_API_KEY
     quality_definition:
       type: series
+      qualities:
+        - { name: WEBDL-1080p,  preferred: 25, max: 45 }
+        - { name: WEBRip-1080p, preferred: 25, max: 45 }
+        - { name: HDTV-1080p,   preferred: 25, max: 45 }
+        - { name: Bluray-1080p, min: 15, preferred: 25, max: 45 }    # TRaSH's min (50) would sit above the cap
+        - { name: WEBDL-720p,   preferred: 15, max: 25 }
+        - { name: WEBRip-720p,  preferred: 15, max: 25 }
+        - { name: HDTV-720p,    preferred: 15, max: 25 }
+        - { name: Bluray-720p,  min: 10, preferred: 15, max: 25 }
+        # Anime profile allows remuxes (3-5 GB per episode). Capping them like a 1080p encode
+        # means real remuxes are always rejected and anime falls back to Blu-ray/web encodes.
+        - { name: Bluray-1080p Remux, min: 15, preferred: 25, max: 45 }
     quality_profiles:
       - trash_id: 72dae194fc92bf828f32cde7744e51a1   # WEB-1080p
         reset_unmatched_scores:
@@ -19,6 +41,14 @@ sonarr:
       - trash_id: 20e0fc959f1f1704bed501f23bdae76f   # [Anime] Remux-1080p
         reset_unmatched_scores:
           enabled: true
+    custom_formats:
+      # Allow x265 (HD) and x265 (no HDR/DV) instead of TRaSH's -10000
+      - trash_ids:
+          - 47435ece6b99a0b477caf360e79ba0bb   # x265 (HD)
+          - 9b64dff695c2115facf1b6ea59c9bd07   # x265 (no HDR/DV)
+        assign_scores_to:
+          - trash_id: 72dae194fc92bf828f32cde7744e51a1   # WEB-1080p
+            score: 0
 
 radarr:
   radarr:
@@ -26,7 +56,22 @@ radarr:
     api_key: !env_var RADARR_API_KEY
     quality_definition:
       type: movie
+      qualities:
+        - { name: WEBDL-1080p,  preferred: 35, max: 60 }
+        - { name: WEBRip-1080p, preferred: 35, max: 60 }
+        - { name: Bluray-1080p, min: 15, preferred: 35, max: 60 }    # TRaSH's min (50.8) would sit above the cap
+        - { name: WEBDL-720p,   preferred: 20, max: 35 }
+        - { name: WEBRip-720p,  preferred: 20, max: 35 }
+        - { name: Bluray-720p,  min: 10, preferred: 20, max: 35 }
     quality_profiles:
       - trash_id: d1d67249d3890e49bc12e275d989a7e9   # HD Bluray + WEB
         reset_unmatched_scores:
           enabled: true
+    custom_formats:
+      # Allow x265 (HD) and x265 (no HDR/DV) instead of TRaSH's -10000
+      - trash_ids:
+          - dc98083864ea246d05a42df0d05f81cc   # x265 (HD)
+          - 839bea857ed2c0a8e084f3cbdbd65ecb   # x265 (no HDR/DV)
+        assign_scores_to:
+          - trash_id: d1d67249d3890e49bc12e275d989a7e9   # HD Bluray + WEB
+            score: 0
