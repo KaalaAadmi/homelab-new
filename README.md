@@ -642,6 +642,10 @@ and the images are built on this box.
    `shotlisted.<your domain>` and NOT (URI Path equals `/api/inspirations` and Request Method equals `POST`).
    Build the Shortcut as in the shot-listed README, pointing at `https://shotlisted.<your domain>/api/inspirations`.
 
+6. **Board in Kan (optional):** make an API key in Kan (Settings → API), put it in `KAN_API_KEY`, and
+   `docker compose up -d`. Within 30 seconds Kan has a `ShotListed` board with every plan and idea; move,
+   rename, tick shots or add cards on either side and the other follows (shot-listed `docs/KAN.md`).
+
 Updating: `cd ~/projects/shot-listed && git pull && cd ~/homelab/docker/shotlisted && docker compose up -d --build`.
 Database changes are applied when the web container starts.
 

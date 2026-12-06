@@ -33,7 +33,7 @@ services:
     ports:
       - 3020:3000      # the host firewall keeps it to Tailscale
     networks:
-      - db
+      - db             # the shared Postgres, and Kan (http://kan:3000) for the Board sync
       - homelab        # Caddy, cloudflared (http://shotlisted-web:3000) and the worker
     security_opt:
       - no-new-privileges:true

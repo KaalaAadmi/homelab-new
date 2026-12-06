@@ -340,6 +340,8 @@ Paste the `$argon2id$...` output with every `$` doubled.
 | `OPENROUTER_API_KEY` | a key of its own with credit (the one in `ai/.env` is limited to free models) | you |
 | `LLM_BASE_URL`, `LLM_API_KEY` | empty until the AI box runs; then its URL, or `http://litellm:4000/v1` and the `shotlisted` virtual key | leave for now |
 | `LLM_*_MODEL`, `OPENROUTER_*_MODEL`, `MODEL_ROUTE_*`, `WHISPER_*`, `WORKER_CPUS` | as in the example | leave |
+| `KAN_API_KEY` | Kan → Settings → API → Create new key: the Board then syncs both ways with a `ShotListed` board in Kan | you (optional) |
+| `KAN_URL`, `KAN_WORKSPACE`, `KAN_BOARD`, `KAN_SYNC_SECONDS` | `http://kan:3000`, empty (first workspace), `ShotListed`, `30` | leave |
 | `IG_COOKIES_FILE`, `PEXELS_API_KEY`, `NTFY_TOPIC` | optional | you (optional) |
 
 ## ops (Dozzle, Diun)

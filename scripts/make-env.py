@@ -156,12 +156,14 @@ MANUAL = {
                            "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": "clerk.com -> your ShotListed app -> API Keys",
                            "CLERK_SECRET_KEY": "same page",
                            "OWNER_USER_ID": "Clerk dashboard -> Users -> you (user_...)",
-                           "OPENROUTER_API_KEY": "openrouter.ai -> Keys: a key of its own, with credit"},
+                           "OPENROUTER_API_KEY": "openrouter.ai -> Keys: a key of its own, with credit",
+                           "KAN_API_KEY": "Kan -> Settings -> API -> Create new key (syncs the Board with Kan)"},
     "firefly/.importer.env": {"FIREFLY_III_ACCESS_TOKEN": "after first start: Firefly -> Profile -> OAuth -> Personal Access Token"},
 }
 OPTIONAL_EMPTY_OK = {
     "kan/.env": {"OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_DISCOVERY_URL"},
     "mealie/.env": {"OPENAI_BASE_URL", "OPENAI_API_KEY"},
+    "shotlisted/.env": {"KAN_API_KEY"},
     "monitoring/.env": {"GRAFANA_OAUTH_CLIENT_ID", "GRAFANA_OAUTH_CLIENT_SECRET"},
     "scrutiny/.env": {"SCRUTINY_NOTIFY_URLS"},
     "vaultwarden/.env": {"ADMIN_TOKEN"},
