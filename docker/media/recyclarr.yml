@@ -2,7 +2,8 @@
 # API keys come from docker/media/.env (SONARR_API_KEY, RADARR_API_KEY).
 # Profiles it creates:
 #   Sonarr: "WEB-1080p" for normal TV, "[Anime] Remux-1080p" for anime
-#   Radarr: "HD Bluray + WEB" for films (no remuxes; 1080p, falling back to 720p Blu-ray)
+#   Radarr: "HD Bluray + WEB" for films (no remuxes; 1080p, falling back to 720p Blu-ray),
+#           "[Anime] Remux-1080p" for anime films (original Japanese audio; dub-only releases blocked)
 # Pick these profiles in Seerr (Settings -> Services) and per series/film in Sonarr/Radarr:
 # anything left on Radarr's own "HD - 720p/1080p" or "Any" profile still grabs 20-30 GB remuxes.
 # Try a dry run first:  docker exec recyclarr recyclarr sync --preview
@@ -63,8 +64,14 @@ radarr:
         - { name: WEBDL-720p,   preferred: 20, max: 35 }
         - { name: WEBRip-720p,  preferred: 20, max: 35 }
         - { name: Bluray-720p,  min: 10, preferred: 20, max: 35 }
+        # Only the anime profile allows remuxes. Capped like a 1080p encode, so real remuxes
+        # (20-30 GB) are rejected and anime films fall back to Blu-ray/web encodes.
+        - { name: Remux-1080p,  min: 15, preferred: 35, max: 60 }
     quality_profiles:
       - trash_id: d1d67249d3890e49bc12e275d989a7e9   # HD Bluray + WEB
+        reset_unmatched_scores:
+          enabled: true
+      - trash_id: 722b624f9af1e492284c4bc842153a38   # [Anime] Remux-1080p (language: Original)
         reset_unmatched_scores:
           enabled: true
     custom_formats:
