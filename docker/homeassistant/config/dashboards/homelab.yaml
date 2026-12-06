@@ -1,6 +1,6 @@
 # Homelab dashboard (YAML mode). Needs HACS frontend cards: Bubble Card, Mushroom, auto-entities,
 # mini-graph-card. Sensors come from packages/homelab_dashboard.yaml; the container list from
-# custom_templates/homelab.jinja. Setup steps: docker/homeassistant/config/DASHBOARD.md
+# custom_templates/homelab.jinja. Setup steps: docker/homeassistant/config/README.md
 
 title: Homelab
 views:
@@ -13,6 +13,8 @@ views:
     cards:
       - type: custom:homelab-panel
         name: Arnav
+        theme: auto            # auto = follow Home Assistant's light/dark mode; or light / dark to lock it
+        show_theme_switch: true
 
   # The first version: dark, Bubble Card + Mushroom
   - title: Classic

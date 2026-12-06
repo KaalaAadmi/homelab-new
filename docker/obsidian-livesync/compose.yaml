@@ -29,6 +29,7 @@ services:
       timeout: 10s
       retries: 3
     restart: unless-stopped
+    mem_limit: 3g
 
   livesync-bridge:
     build:
@@ -44,6 +45,7 @@ services:
       couchdb:
         condition: service_healthy
     restart: unless-stopped
+    mem_limit: 1g
 
 volumes:
   bridge-state:
