@@ -1,0 +1,97 @@
+# Homelab Glass: dark, soft glass cards on a deep indigo gradient. Tuned for Bubble Card and Mushroom.
+# Set it on the dashboard view (already done in dashboards/homelab.yaml) or as your profile theme.
+
+Homelab Glass:
+  # Base
+  primary-color: "#8e8cff"
+  accent-color: "#8e8cff"
+  rgb-primary-color: "142, 140, 255"
+  rgb-accent-color: "142, 140, 255"
+  primary-background-color: "#0b0d12"
+  secondary-background-color: "#12151c"
+  primary-text-color: "#eef0f6"
+  secondary-text-color: "rgba(238, 240, 246, 0.58)"
+  disabled-text-color: "rgba(238, 240, 246, 0.32)"
+  text-primary-color: "#0b0d12"
+  divider-color: "rgba(255, 255, 255, 0.08)"
+  state-icon-color: "rgba(238, 240, 246, 0.8)"
+  success-color: "#30d158"
+  warning-color: "#ffd60a"
+  error-color: "#ff453a"
+  info-color: "#64d2ff"
+  primary-font-family: '"Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif'
+
+  lovelace-background: >-
+    radial-gradient(1100px 700px at 8% -8%, rgba(94, 92, 230, 0.30), transparent 60%),
+    radial-gradient(900px 600px at 105% 12%, rgba(100, 210, 255, 0.14), transparent 55%),
+    radial-gradient(800px 600px at 50% 115%, rgba(191, 90, 242, 0.12), transparent 60%),
+    #0b0d12
+
+  # Cards
+  card-background-color: "rgba(255, 255, 255, 0.045)"
+  ha-card-background: "rgba(255, 255, 255, 0.045)"
+  ha-card-border-radius: "24px"
+  ha-card-border-width: "1px"
+  ha-card-border-color: "rgba(255, 255, 255, 0.07)"
+  ha-card-box-shadow: "none"
+  ha-dialog-surface-background: "rgba(18, 20, 28, 0.96)"
+  mdc-theme-surface: "#12151c"
+  ha-section-title-font-size: "15px"
+
+  # Chrome
+  app-header-background-color: "rgba(11, 13, 18, 0.72)"
+  app-header-text-color: "#eef0f6"
+  app-header-border-bottom: "1px solid rgba(255, 255, 255, 0.06)"
+  sidebar-background-color: "#0d0f15"
+  sidebar-text-color: "rgba(238, 240, 246, 0.75)"
+  sidebar-icon-color: "rgba(238, 240, 246, 0.6)"
+  sidebar-selected-text-color: "#8e8cff"
+  sidebar-selected-icon-color: "#8e8cff"
+
+  # Bubble Card
+  bubble-main-background-color: "rgba(255, 255, 255, 0.05)"
+  bubble-secondary-background-color: "rgba(255, 255, 255, 0.06)"
+  bubble-icon-background-color: "rgba(255, 255, 255, 0.07)"
+  bubble-sub-button-background-color: "rgba(255, 255, 255, 0.07)"
+  bubble-accent-color: "#8e8cff"
+  bubble-border-radius: "24px"
+  bubble-button-border-radius: "24px"
+  bubble-pop-up-border-radius: "34px"
+  bubble-pop-up-background-color: "rgba(14, 16, 24, 0.82)"
+  bubble-backdrop-background-color: "rgba(0, 0, 0, 0.35)"
+  bubble-box-shadow: "none"
+
+  # Mushroom
+  mush-rgb-state-entity: "142, 140, 255"
+  mush-chip-background: "rgba(255, 255, 255, 0.06)"
+  mush-chip-border-radius: "14px"
+  mush-chip-height: "34px"
+  mush-chip-spacing: "8px"
+  mush-chip-box-shadow: "none"
+  mush-chip-border-width: "1px"
+  mush-chip-border-color: "rgba(255, 255, 255, 0.07)"
+  mush-title-font-size: "30px"
+  mush-title-font-weight: "700"
+  mush-subtitle-font-size: "14px"
+  mush-subtitle-color: "rgba(238, 240, 246, 0.58)"
+  mush-card-primary-font-weight: "600"
+
+# Homelab Mist: the light look of the homelab-panel view (soft grey-green, white glass).
+Homelab Mist:
+  primary-color: "#3f9a7d"
+  accent-color: "#3f9a7d"
+  primary-background-color: "#eef2f0"
+  secondary-background-color: "#f6f8f7"
+  lovelace-background: "#eef2f0"
+  primary-text-color: "#1f2a27"
+  secondary-text-color: "#7f8a87"
+  card-background-color: "rgba(255, 255, 255, 0.72)"
+  ha-card-background: "rgba(255, 255, 255, 0.72)"
+  ha-card-border-radius: "24px"
+  ha-card-border-color: "rgba(30, 50, 45, 0.07)"
+  ha-card-box-shadow: "none"
+  divider-color: "rgba(30, 50, 45, 0.08)"
+  app-header-background-color: "#eef2f0"
+  app-header-text-color: "#1f2a27"
+  app-header-border-bottom: "1px solid rgba(30, 50, 45, 0.06)"
+  primary-font-family: '"Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif'

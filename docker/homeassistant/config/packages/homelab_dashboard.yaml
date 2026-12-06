@@ -1,0 +1,215 @@
+# Sensors behind the Homelab dashboard (dashboards/homelab.yaml).
+# Container data comes from the Portainer integration, host data from System Monitor, both read through
+# custom_templates/homelab.jinja. Every sensor finds its source entities by itself, so nothing here
+# needs editing when interface names or entity ids differ.
+
+template:
+  - sensor:
+      # ------------------------------------------------------------------ containers (Portainer)
+      - name: Homelab containers running
+        unique_id: homelab_containers_running
+        icon: mdi:docker
+        unit_of_measurement: containers
+        state_class: measurement
+        availability: "{{ integration_entities('portainer') | count > 0 }}"
+        state: >
+          {% from 'homelab.jinja' import stack_summary %}{{ (stack_summary('all') | from_json).up }}
+        attributes:
+          total: >
+            {% from 'homelab.jinja' import stack_summary %}{{ (stack_summary('all') | from_json).total }}
+          down: >
+            {% from 'homelab.jinja' import stack_summary %}{{ (stack_summary('all') | from_json).down }}
+          not_created: >
+            {% from 'homelab.jinja' import stack_summary %}{{ (stack_summary('all') | from_json).missing }}
+
+      - name: Homelab containers down
+        unique_id: homelab_containers_down
+        icon: mdi:alert-circle
+        state: "{{ state_attr('sensor.homelab_containers_running', 'down') | default([], true) | count }}"
+
+      - name: Homelab updates
+        unique_id: homelab_updates
+        icon: mdi:arrow-up-bold-circle
+        state: >
+          {{ integration_entities('portainer') | select('match', 'update\.')
+             | select('is_state', 'on') | list | count }}
+        attributes:
+          containers: >
+            {{ integration_entities('portainer') | select('match', 'update\.') | select('is_state', 'on')
+               | map('device_id') | map('device_attr', 'name') | list }}
+
+      # The container catalog, for the homelab-panel card (stacks, titles, icons, web addresses)
+      - name: Homelab catalog
+        unique_id: homelab_catalog
+        icon: mdi:format-list-bulleted
+        state: "{% from 'homelab.jinja' import catalog %}{{ (catalog() | from_json).stacks | count }}"
+        attributes:
+          domain: "{% from 'homelab.jinja' import catalog %}{{ (catalog() | from_json).domain }}"
+          protected: "{% from 'homelab.jinja' import catalog %}{{ (catalog() | from_json).protected }}"
+          oneshot: "{% from 'homelab.jinja' import catalog %}{{ (catalog() | from_json).oneshot }}"
+          stacks: "{% from 'homelab.jinja' import catalog %}{{ (catalog() | from_json).stacks }}"
+
+      # One sensor per stack: "All 8 up" / "2 down" / "Not deployed". The stack buttons show these.
+      - name: Homelab stack media
+        unique_id: homelab_stack_media
+        icon: mdi:play-box-multiple
+        state: "{% from 'homelab.jinja' import stack_state %}{{ stack_state('media') }}"
+        attributes:
+          summary: "{% from 'homelab.jinja' import stack_summary %}{{ stack_summary('media') | from_json }}"
+      - name: Homelab stack arr
+        unique_id: homelab_stack_arr
+        icon: mdi:download-box
+        state: "{% from 'homelab.jinja' import stack_state %}{{ stack_state('arr') }}"
+        attributes:
+          summary: "{% from 'homelab.jinja' import stack_summary %}{{ stack_summary('arr') | from_json }}"
+      - name: Homelab stack ai
+        unique_id: homelab_stack_ai
+        icon: mdi:creation
+        state: "{% from 'homelab.jinja' import stack_state %}{{ stack_state('ai') }}"
+        attributes:
+          summary: "{% from 'homelab.jinja' import stack_summary %}{{ stack_summary('ai') | from_json }}"
+      - name: Homelab stack smarthome
+        unique_id: homelab_stack_smarthome
+        icon: mdi:home-automation
+        state: "{% from 'homelab.jinja' import stack_state %}{{ stack_state('smarthome') }}"
+        attributes:
+          summary: "{% from 'homelab.jinja' import stack_summary %}{{ stack_summary('smarthome') | from_json }}"
+      - name: Homelab stack network
+        unique_id: homelab_stack_network
+        icon: mdi:shield-lock
+        state: "{% from 'homelab.jinja' import stack_state %}{{ stack_state('network') }}"
+        attributes:
+          summary: "{% from 'homelab.jinja' import stack_summary %}{{ stack_summary('network') | from_json }}"
+      - name: Homelab stack ops
+        unique_id: homelab_stack_ops
+        icon: mdi:monitor-dashboard
+        state: "{% from 'homelab.jinja' import stack_state %}{{ stack_state('ops') }}"
+        attributes:
+          summary: "{% from 'homelab.jinja' import stack_summary %}{{ stack_summary('ops') | from_json }}"
+      - name: Homelab stack data
+        unique_id: homelab_stack_data
+        icon: mdi:database
+        state: "{% from 'homelab.jinja' import stack_state %}{{ stack_state('data') }}"
+        attributes:
+          summary: "{% from 'homelab.jinja' import stack_summary %}{{ stack_summary('data') | from_json }}"
+      - name: Homelab stack apps
+        unique_id: homelab_stack_apps
+        icon: mdi:apps
+        state: "{% from 'homelab.jinja' import stack_state %}{{ stack_state('apps') }}"
+        attributes:
+          summary: "{% from 'homelab.jinja' import stack_summary %}{{ stack_summary('apps') | from_json }}"
+      - name: Homelab stack other
+        unique_id: homelab_stack_other
+        icon: mdi:docker
+        state: "{% from 'homelab.jinja' import stack_state %}{{ stack_state('other') }}"
+        attributes:
+          summary: "{% from 'homelab.jinja' import stack_summary %}{{ stack_summary('other') | from_json }}"
+
+      # ------------------------------------------------------------------ host (System Monitor)
+      - name: Homelab CPU
+        unique_id: homelab_cpu
+        icon: mdi:cpu-64-bit
+        unit_of_measurement: "%"
+        state_class: measurement
+        availability: "{{ integration_entities('systemmonitor') | select('search', '_processor_use$') | list | count > 0 }}"
+        state: "{{ states(integration_entities('systemmonitor') | select('search', '_processor_use$') | first) | float(0) | round(0) | int }}"
+
+      - name: Homelab RAM
+        unique_id: homelab_ram
+        icon: mdi:memory
+        unit_of_measurement: "%"
+        state_class: measurement
+        availability: "{{ integration_entities('systemmonitor') | select('search', '_memory_usage$') | list | count > 0 }}"
+        state: "{{ states(integration_entities('systemmonitor') | select('search', '_memory_usage$') | first) | float(0) | round(0) | int }}"
+
+      # "Disk usage /" (the 1 TB SSD). Falls back to the first disk sensor if / isn't enabled.
+      - name: Homelab disk
+        unique_id: homelab_disk
+        icon: mdi:harddisk
+        unit_of_measurement: "%"
+        state_class: measurement
+        availability: "{{ integration_entities('systemmonitor') | select('search', '_disk_usage') | list | count > 0 }}"
+        state: >
+          {% set all = integration_entities('systemmonitor') | select('search', '_disk_usage') | list %}
+          {% set root = all | select('search', '_disk_usage$') | list %}
+          {{ states((root or all) | first) | float(0) | round(0) | int }}
+
+      - name: Homelab CPU temperature
+        unique_id: homelab_cpu_temperature
+        icon: mdi:thermometer
+        device_class: temperature
+        unit_of_measurement: "°C"
+        state_class: measurement
+        availability: "{{ integration_entities('systemmonitor') | select('search', '_processor_temperature$') | list | count > 0 }}"
+        state: "{{ states(integration_entities('systemmonitor') | select('search', '_processor_temperature$') | first) | float(0) | round(0) | int }}"
+
+      - name: Homelab last boot
+        unique_id: homelab_last_boot
+        icon: mdi:restart
+        device_class: timestamp
+        availability: "{{ integration_entities('systemmonitor') | select('search', '_last_boot$') | list | count > 0 }}"
+        state: "{{ states(integration_entities('systemmonitor') | select('search', '_last_boot$') | first) }}"
+
+      # Network: all real interfaces added up (skips lo, Docker bridges/veths, Tailscale), in Mbit/s.
+      - name: Homelab network down
+        unique_id: homelab_network_down
+        icon: mdi:arrow-down
+        unit_of_measurement: Mbit/s
+        state_class: measurement
+        availability: "{{ integration_entities('systemmonitor') | select('search', '_network_throughput_in_') | list | count > 0 }}"
+        state: >
+          {% set f = {'bit/s': 0.000001, 'kbit/s': 0.001, 'Mbit/s': 1, 'Gbit/s': 1000, 'B/s': 0.000008,
+                      'kB/s': 0.008, 'KiB/s': 0.008192, 'MB/s': 8, 'MiB/s': 8.388608, 'GB/s': 8000} %}
+          {% set ns = namespace(t=0) %}
+          {% for e in integration_entities('systemmonitor') | select('search', '_network_throughput_in_')
+               | reject('search', '_(lo|docker\d*|br_\w+|veth\w+|tailscale\d*|virbr\d*)$') %}
+            {% set ns.t = ns.t + states(e) | float(0) * f.get(state_attr(e, 'unit_of_measurement'), 8) %}
+          {% endfor %}
+          {{ ns.t | round(2) }}
+
+      - name: Homelab network up
+        unique_id: homelab_network_up
+        icon: mdi:arrow-up
+        unit_of_measurement: Mbit/s
+        state_class: measurement
+        availability: "{{ integration_entities('systemmonitor') | select('search', '_network_throughput_out_') | list | count > 0 }}"
+        state: >
+          {% set f = {'bit/s': 0.000001, 'kbit/s': 0.001, 'Mbit/s': 1, 'Gbit/s': 1000, 'B/s': 0.000008,
+                      'kB/s': 0.008, 'KiB/s': 0.008192, 'MB/s': 8, 'MiB/s': 8.388608, 'GB/s': 8000} %}
+          {% set ns = namespace(t=0) %}
+          {% for e in integration_entities('systemmonitor') | select('search', '_network_throughput_out_')
+               | reject('search', '_(lo|docker\d*|br_\w+|veth\w+|tailscale\d*|virbr\d*)$') %}
+            {% set ns.t = ns.t + states(e) | float(0) * f.get(state_attr(e, 'unit_of_measurement'), 8) %}
+          {% endfor %}
+          {{ ns.t | round(2) }}
+
+      # ------------------------------------------------------------------ services
+      - name: Homelab DNS blocked
+        unique_id: homelab_dns_blocked
+        icon: mdi:shield-check
+        unit_of_measurement: "%"
+        availability: "{{ integration_entities('adguard') | select('search', '_dns_queries_blocked_ratio$') | list | count > 0 }}"
+        state: "{{ states(integration_entities('adguard') | select('search', '_dns_queries_blocked_ratio$') | first) | float(0) | round(1) }}"
+
+      - name: Homelab monitors down
+        unique_id: homelab_monitors_down
+        icon: mdi:heart-pulse
+        availability: "{{ integration_entities('uptime_kuma') | count > 0 }}"
+        state: >
+          {% set down = integration_entities('uptime_kuma') | select('search', '_status$') | select('is_state', 'down') | list | count %}
+          {{ 'All up' if down == 0 else down ~ ' down' }}
+
+      # One line under the greeting
+      - name: Homelab summary
+        unique_id: homelab_summary
+        icon: mdi:server-network
+        state: >
+          {% set up = states('sensor.homelab_containers_running') %}
+          {% set total = state_attr('sensor.homelab_containers_running', 'total') %}
+          {% set down = states('sensor.homelab_containers_down') | int(0) %}
+          {% set upd = states('sensor.homelab_updates') | int(0) %}
+          {% if up in ['unavailable', 'unknown'] %}Add the Portainer integration to see your containers
+          {% else %}{{ up }} of {{ total }} containers running
+          {{- ' · ' ~ down ~ ' down' if down else ' · all healthy' -}}
+          {{- ' · ' ~ upd ~ (' update' if upd == 1 else ' updates') if upd else '' }}{% endif %}
+

@@ -1,0 +1,354 @@
+{#-
+  Homelab dashboard: the container catalog and the templates that turn Portainer's entities into cards.
+  Used by packages/homelab_dashboard.yaml (sensors) and dashboards/homelab.yaml (cards).
+
+  Add a container: put it in the right group below. Anything Portainer reports that isn't listed
+  still shows up, under "Unsorted". After editing: Developer tools > Actions >
+  "Home Assistant Core Integration: Reload custom Jinja2 templates", then reload template entities.
+-#}
+
+{#- ------------------------------------------------------------------------------------------- -#}
+{#- Catalog. Each container: [container name, title, icon, Caddy name ('' = no web page)]       -#}
+{#- ------------------------------------------------------------------------------------------- -#}
+{%- macro catalog() -%}
+{{- {
+  'domain': 'home.arnavbhattacharya.com',
+  'protected': ['homeassistant', 'portainer', 'caddy', 'adguardhome', 'postgres', 'mosquitto',
+                'socket-proxy', 'ops-socket-proxy', 'gluetun', 'cloudflared', 'authentik-server'],
+  'oneshot': ['kan-migrate-1'],
+  'stacks': [
+    {'id': 'media', 'name': 'Media & reading', 'icon': 'mdi:play-box-multiple', 'groups': [
+      {'name': 'Watch', 'icon': 'mdi:television-play', 'items': [
+        ['jellyfin', 'Jellyfin', 'mdi:jellyfish', 'jellyfin'],
+        ['seerr', 'Seerr', 'mdi:movie-search', 'seerr'],
+        ['jellydash', 'Jellydash', 'mdi:chart-box-outline', 'jellydash'],
+        ['tdarr', 'Tdarr', 'mdi:file-video', 'tdarr']]},
+      {'name': 'Read & listen', 'icon': 'mdi:book-open-page-variant', 'items': [
+        ['audiobookshelf', 'Audiobookshelf', 'mdi:headphones', 'audiobooks'],
+        ['kavita', 'Kavita', 'mdi:book-open-page-variant', 'comics'],
+        ['komf', 'Komf', 'mdi:tag-text', 'komf']]},
+      {'name': 'Requests', 'icon': 'mdi:robot-happy', 'items': [
+        ['sherpa', 'Sherpa', 'mdi:robot-happy', '']]}]},
+
+    {'id': 'arr', 'name': 'Arr & downloads', 'icon': 'mdi:download-box', 'groups': [
+      {'name': 'Behind the VPN', 'icon': 'mdi:vpn', 'items': [
+        ['gluetun', 'Gluetun', 'mdi:vpn', ''],
+        ['deluge', 'Deluge', 'mdi:download-network', 'deluge'],
+        ['prowlarr', 'Prowlarr', 'mdi:magnify-scan', 'prowlarr'],
+        ['flaresolverr', 'FlareSolverr', 'mdi:shield-sync', ''],
+        ['suwayomi', 'Suwayomi', 'mdi:book-arrow-down', 'manga']]},
+      {'name': 'Library', 'icon': 'mdi:bookshelf', 'items': [
+        ['radarr', 'Radarr', 'mdi:filmstrip', 'radarr'],
+        ['sonarr', 'Sonarr', 'mdi:television-classic', 'sonarr'],
+        ['lidarr', 'Lidarr', 'mdi:music-circle', 'lidarr'],
+        ['mylar3', 'Mylar3', 'mdi:book-multiple', 'mylar'],
+        ['chaptarr', 'Chaptarr', 'mdi:bookshelf', 'chaptarr'],
+        ['bazarr', 'Bazarr', 'mdi:subtitles', 'bazarr'],
+        ['recyclarr', 'Recyclarr', 'mdi:recycle', '']]},
+      {'name': 'Discovery', 'icon': 'mdi:lightbulb-on', 'items': [
+        ['suggestarr', 'SuggestArr', 'mdi:lightbulb-on', 'suggestarr'],
+        ['boxarr', 'Boxarr', 'mdi:ticket', 'boxarr'],
+        ['blockbusterr', 'Blockbusterr', 'mdi:star-circle', 'blockbusterr'],
+        ['arr-readonly', 'Arr read-only', 'mdi:eye-outline', '']]}]},
+
+    {'id': 'ai', 'name': 'AI', 'icon': 'mdi:creation', 'groups': [
+      {'name': 'AI', 'icon': 'mdi:creation', 'items': [
+        ['open-webui', 'Open WebUI', 'mdi:chat-processing', 'chat'],
+        ['litellm', 'LiteLLM', 'mdi:api', 'litellm'],
+        ['omniroute', 'OmniRoute', 'mdi:routes', 'omniroute'],
+        ['omniroute-valkey', 'OmniRoute Valkey', 'mdi:database-outline', ''],
+        ['llama-swap', 'llama-swap', 'mdi:robot-outline', 'llama'],
+        ['searxng', 'SearXNG', 'mdi:magnify', 'search']]}]},
+
+    {'id': 'smarthome', 'name': 'Smart home', 'icon': 'mdi:home-automation', 'groups': [
+      {'name': 'Smart home', 'icon': 'mdi:home-automation', 'items': [
+        ['homeassistant', 'Home Assistant', 'mdi:home-assistant', 'ha'],
+        ['music-assistant', 'Music Assistant', 'mdi:music', 'music'],
+        ['esphome', 'ESPHome', 'mdi:chip', 'esphome'],
+        ['mosquitto', 'Mosquitto', 'mdi:message-processing', ''],
+        ['matter-server', 'Matter server', 'mdi:hexagon-multiple', ''],
+        ['zigbee2mqtt', 'Zigbee2MQTT', 'mdi:zigbee', 'zigbee']]}]},
+
+    {'id': 'network', 'name': 'Network & security', 'icon': 'mdi:shield-lock', 'groups': [
+      {'name': 'Network & security', 'icon': 'mdi:shield-lock', 'items': [
+        ['caddy', 'Caddy', 'mdi:lock', ''],
+        ['adguardhome', 'AdGuard Home', 'mdi:shield-check', 'adguard'],
+        ['cloudflared', 'Cloudflare Tunnel', 'mdi:cloud-lock', ''],
+        ['authentik-server', 'Authentik', 'mdi:account-key', 'auth'],
+        ['authentik-worker-1', 'Authentik worker', 'mdi:account-cog', ''],
+        ['vaultwarden', 'Vaultwarden', 'mdi:shield-key', 'vault']]}]},
+
+    {'id': 'ops', 'name': 'Monitoring & ops', 'icon': 'mdi:monitor-dashboard', 'groups': [
+      {'name': 'Manage', 'icon': 'mdi:docker', 'items': [
+        ['portainer', 'Portainer', 'mdi:docker', 'portainer'],
+        ['dozzle', 'Dozzle', 'mdi:text-box-search', 'logs'],
+        ['diun', 'Diun', 'mdi:bell-ring', ''],
+        ['glance', 'Glance', 'mdi:view-dashboard', 'glance'],
+        ['socket-proxy', 'Socket proxy (Glance)', 'mdi:connection', ''],
+        ['ops-socket-proxy', 'Socket proxy (ops)', 'mdi:connection', '']]},
+      {'name': 'Watch', 'icon': 'mdi:chart-areaspline', 'items': [
+        ['grafana', 'Grafana', 'mdi:chart-areaspline', 'grafana'],
+        ['prometheus', 'Prometheus', 'mdi:fire', 'prometheus'],
+        ['node-exporter', 'node-exporter', 'mdi:server', ''],
+        ['cadvisor', 'cAdvisor', 'mdi:chart-donut', ''],
+        ['uptime-kuma', 'Uptime Kuma', 'mdi:heart-pulse', 'uptime'],
+        ['scrutiny', 'Scrutiny', 'mdi:harddisk', 'disks'],
+        ['speedtest-tracker', 'Speedtest Tracker', 'mdi:speedometer', 'speedtest']]}]},
+
+    {'id': 'data', 'name': 'Files & data', 'icon': 'mdi:database', 'groups': [
+      {'name': 'Photos & files', 'icon': 'mdi:image-multiple', 'items': [
+        ['immich_server', 'Immich', 'mdi:image-multiple', 'immich'],
+        ['immich_machine_learning', 'Immich ML', 'mdi:brain', ''],
+        ['immich_redis', 'Immich Valkey', 'mdi:database-outline', ''],
+        ['immich_postgres', 'Immich Postgres', 'mdi:elephant', ''],
+        ['nextcloud', 'Nextcloud', 'mdi:cloud', 'nextcloud'],
+        ['nextcloud-redis-1', 'Nextcloud Redis', 'mdi:database-outline', ''],
+        ['paperless', 'Paperless-ngx', 'mdi:file-document-multiple', 'docs'],
+        ['paperless-broker', 'Paperless Valkey', 'mdi:database-outline', '']]},
+      {'name': 'Notes & databases', 'icon': 'mdi:database', 'items': [
+        ['obsidian-livesync', 'CouchDB (LiveSync)', 'mdi:sync', 'couchdb'],
+        ['livesync-bridge', 'LiveSync bridge', 'mdi:bridge', ''],
+        ['postgres', 'Postgres', 'mdi:elephant', '']]}]},
+
+    {'id': 'apps', 'name': 'Apps', 'icon': 'mdi:apps', 'groups': [
+      {'name': 'Everyday', 'icon': 'mdi:apps', 'items': [
+        ['mealie', 'Mealie', 'mdi:silverware-fork-knife', 'recipes'],
+        ['miniflux', 'Miniflux', 'mdi:rss', 'miniflux'],
+        ['kan', 'Kan', 'mdi:view-column', 'kan'],
+        ['kan-migrate-1', 'Kan migrations', 'mdi:database-sync', ''],
+        ['opengym-web-1', 'openGym', 'mdi:dumbbell', 'gym'],
+        ['opengym-api-1', 'openGym API', 'mdi:dumbbell', ''],
+        ['neohabit-web-1', 'Neohabit', 'mdi:calendar-check', 'habits'],
+        ['neohabit-frontend-1', 'Neohabit frontend', 'mdi:calendar-check', ''],
+        ['neohabit-backend-1', 'Neohabit backend', 'mdi:calendar-check', '']]},
+      {'name': 'Money', 'icon': 'mdi:cash-multiple', 'items': [
+        ['firefly_iii_core', 'Firefly III', 'mdi:cash-multiple', 'firefly'],
+        ['firefly_iii_importer', 'Firefly importer', 'mdi:file-import', 'importer'],
+        ['firefly_iii_cron', 'Firefly cron', 'mdi:clock-outline', '']]},
+      {'name': 'Build & automate', 'icon': 'mdi:code-braces', 'items': [
+        ['n8n', 'n8n', 'mdi:transit-connection-variant', 'n8n'],
+        ['code-server', 'code-server', 'mdi:microsoft-visual-studio-code', 'code'],
+        ['shotlisted-web', 'ShotListed', 'mdi:instagram', 'shotlisted'],
+        ['shotlisted-worker', 'ShotListed worker', 'mdi:movie-cog', '']]}]}
+  ]
+} | to_json -}}
+{%- endmacro -%}
+
+{#- ------------------------------------------------------------------------------------------- -#}
+{#- Portainer lookup: container name -> [State sensor, device id]                                -#}
+{#- The Portainer integration makes one device per container, named after it, with a "State"    -#}
+{#- sensor (running / exited / ...). Indexed by device name and by entity id, so either matches. -#}
+{#- ------------------------------------------------------------------------------------------- -#}
+{%- macro _index() -%}
+{%- set ns = namespace(m={}) -%}
+{%- for e in integration_entities('portainer') if e is match('sensor\\..+_state(_\\d+)?$') -%}
+  {%- set d = device_id(e) -%}
+  {%- set n = (device_attr(d, 'name') or '') | lower | replace('/', '') -%}
+  {%- set slug = e.split('.')[1] | regex_replace('_state(_\\d+)?$', '') -%}
+  {%- set ns.m = dict(ns.m, **{slug: [e, d]}) -%}
+  {%- if n -%}{%- set ns.m = dict(ns.m, **{n: [e, d]}) -%}{%- endif -%}
+{%- endfor -%}
+{{- ns.m | to_json -}}
+{%- endmacro -%}
+
+{#- Containers Portainer knows about that aren't in the catalog: list of [State sensor, name] -#}
+{%- macro _unsorted() -%}
+{%- set cat = catalog() | from_json -%}
+{%- set ns = namespace(known=[], out=[]) -%}
+{%- for st in cat.stacks -%}{%- for g in st.groups -%}{%- for c in g['items'] -%}
+  {%- set ns.known = ns.known + [c[0] | lower, c[0] | slugify] -%}
+{%- endfor -%}{%- endfor -%}{%- endfor -%}
+{%- for e in integration_entities('portainer') if e is match('sensor\\..+_state(_\\d+)?$') -%}
+  {%- set n = (device_attr(device_id(e), 'name') or '') | lower | replace('/', '') -%}
+  {%- set slug = e.split('.')[1] | regex_replace('_state(_\\d+)?$', '') -%}
+  {%- if n not in ns.known and slug not in ns.known -%}
+    {%- set ns.out = ns.out + [[e, n or slug]] -%}
+  {%- endif -%}
+{%- endfor -%}
+{{- ns.out | to_json -}}
+{%- endmacro -%}
+
+{#- ------------------------------------------------------------------------------------------- -#}
+{#- Counts for one stack ('all' = everything, 'other' = unsorted only)                           -#}
+{#- ------------------------------------------------------------------------------------------- -#}
+{%- macro stack_summary(stack_id) -%}
+{%- set cat = catalog() | from_json -%}
+{%- set idx = _index() | from_json -%}
+{%- set ns = namespace(total=0, up=0, down=[], missing=[]) -%}
+{%- for st in cat.stacks if stack_id in [st.id, 'all'] -%}{%- for g in st.groups -%}{%- for c in g['items'] -%}
+  {%- set hit = idx.get(c[0] | lower) or idx.get(c[0] | slugify) -%}
+  {%- if not hit -%}
+    {%- if c[0] != 'zigbee2mqtt' -%}{%- set ns.missing = ns.missing + [c[1]] -%}{%- endif -%}
+  {%- elif c[0] not in cat.oneshot -%}
+    {%- set ns.total = ns.total + 1 -%}
+    {%- if states(hit[0]) == 'running' -%}{%- set ns.up = ns.up + 1 -%}
+    {%- else -%}{%- set ns.down = ns.down + [c[1]] -%}{%- endif -%}
+  {%- endif -%}
+{%- endfor -%}{%- endfor -%}{%- endfor -%}
+{%- if stack_id in ['all', 'other'] -%}
+  {%- for u in _unsorted() | from_json -%}
+    {%- set ns.total = ns.total + 1 -%}
+    {%- if states(u[0]) == 'running' -%}{%- set ns.up = ns.up + 1 -%}
+    {%- else -%}{%- set ns.down = ns.down + [u[1]] -%}{%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+{{- {'total': ns.total, 'up': ns.up, 'down': ns.down, 'missing': ns.missing} | to_json -}}
+{%- endmacro -%}
+
+{#- Short status line for a stack button: "All 8 up" / "2 down" / "Not deployed" -#}
+{%- macro stack_state(stack_id) -%}
+{%- set s = stack_summary(stack_id) | from_json -%}
+{%- if s.down -%}{{ s.down | count }} down
+{%- elif s.total == 0 and s.missing -%}Not deployed
+{%- elif s.total == 0 -%}Empty
+{%- else -%}All {{ s.total }} up{%- endif -%}
+{%- endmacro -%}
+
+{#- ------------------------------------------------------------------------------------------- -#}
+{#- Cards                                                                                        -#}
+{#- ------------------------------------------------------------------------------------------- -#}
+
+{#- Bubble Card JS styles: the icon turns green / amber / red with the container's state -#}
+{%- macro _style(oneshot=false) -%}
+{%- if oneshot -%}
+.bubble-icon-container { background: rgba(255,255,255,.07) !important; }
+.bubble-icon { color: ${state === 'running' ? 'rgb(100,210,255)' : (state === 'exited' ? 'var(--secondary-text-color)' : 'rgb(255,69,58)')} !important; opacity: 1 !important; }
+{%- else -%}
+.bubble-icon-container { background: ${state === 'running' ? 'rgba(48,209,88,.16)' : (['restarting','paused','created'].includes(state) ? 'rgba(255,214,10,.18)' : 'rgba(255,69,58,.22)')} !important; }
+.bubble-icon { color: ${state === 'running' ? 'rgb(48,209,88)' : (['restarting','paused','created'].includes(state) ? 'rgb(255,214,10)' : 'rgb(255,69,58)')} !important; opacity: 1 !important; }
+.bubble-button-card-container { ${state === 'running' ? '' : 'box-shadow: inset 0 0 0 1px rgba(255,69,58,.35);'} }
+{%- endif -%}
+{%- endmacro -%}
+
+{#- anchor: an entity that always exists, so auto-entities keeps cards that have no entity of their own -#}
+{%- macro _card(name, title, icon, sub, state_entity, device, cat, anchor) -%}
+{%- set oneshot = name in cat.oneshot -%}
+{%- set protected = name in cat.protected -%}
+{%- if not state_entity -%}
+  {#- In the catalog but Portainer doesn't see it (not deployed yet, or a profile that isn't on) -#}
+  {{- {'type': 'custom:bubble-card', 'card_type': 'button', 'button_type': 'name', 'entity': anchor, 'name': title,
+       'icon': icon, 'tap_action': {'action': 'none'}, 'button_action': {'tap_action': {'action': 'none'}},
+       'styles': ".bubble-button-card-container { opacity: .45; }\n.bubble-name::after { content: '  ·  not created'; font-weight: 400; opacity: .8; }"} | to_json -}}
+{%- else -%}
+  {%- set ents = device_entities(device) -%}
+  {%- set sw = ents | select('match', 'switch\\.') | first | default('') -%}
+  {%- set rs = ents | select('match', 'button\\..*restart') | first | default('') -%}
+  {%- set mem = ents | select('search', '_memory_usage$') | first | default('') -%}
+  {%- set upd = ents | select('match', 'update\\.') | first | default('') -%}
+  {%- set open = {'action': 'url', 'url_path': 'https://' ~ sub ~ '.' ~ cat.domain} if sub else {'action': 'more-info'} -%}
+  {%- set ns = namespace(subs=[]) -%}
+  {%- if mem -%}
+    {%- set ns.subs = ns.subs + [{'entity': mem, 'show_state': true, 'show_icon': false, 'show_background': false,
+                                  'tap_action': {'action': 'more-info'}}] -%}
+  {%- endif -%}
+  {%- if upd and states(upd) == 'on' -%}
+    {%- set ns.subs = ns.subs + [{'entity': upd, 'icon': 'mdi:arrow-up-bold-circle', 'show_background': true,
+                                  'tap_action': {'action': 'more-info'}}] -%}
+  {%- endif -%}
+  {%- if rs and not oneshot -%}
+    {%- set ns.subs = ns.subs + [{'entity': rs, 'icon': 'mdi:restart', 'show_background': true,
+        'tap_action': {'action': 'perform-action', 'perform_action': 'button.press', 'target': {'entity_id': rs},
+                       'confirmation': {'text': 'Restart ' ~ title ~ '?'}}}] -%}
+  {%- endif -%}
+  {%- if sw and not protected and not oneshot -%}
+    {%- set ns.subs = ns.subs + [{'entity': sw, 'icon': 'mdi:power', 'show_background': true, 'state_background': true,
+        'tap_action': {'action': 'toggle', 'confirmation': {'text': 'Start or stop ' ~ title ~ '?'}}}] -%}
+  {%- endif -%}
+  {{- {'type': 'custom:bubble-card', 'card_type': 'button', 'button_type': 'state', 'entity': state_entity,
+       'name': title, 'icon': icon, 'show_state': true,
+       'tap_action': open, 'button_action': {'tap_action': open, 'hold_action': {'action': 'more-info'}},
+       'sub_button': ns.subs, 'styles': _style(oneshot)} | to_json -}}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- All cards for one stack's pop-up, with a separator per group. 'other' = unsorted containers. -#}
+{%- macro stack_cards(stack_id) -%}
+{%- set cat = catalog() | from_json -%}
+{%- set idx = _index() | from_json -%}
+{%- set ns = namespace(cards=[]) -%}
+{%- for st in cat.stacks if st.id == stack_id -%}
+  {%- for g in st.groups -%}
+    {%- if st.groups | count > 1 -%}
+      {%- set ns.cards = ns.cards + [{'type': 'custom:bubble-card', 'card_type': 'separator', 'entity': 'sensor.homelab_stack_' ~ stack_id, 'name': g.name, 'icon': g.icon}] -%}
+    {%- endif -%}
+    {%- for c in g['items'] -%}
+      {%- set hit = idx.get(c[0] | lower) or idx.get(c[0] | slugify) or ['', ''] -%}
+      {%- set ns.cards = ns.cards + [_card(c[0], c[1], c[2], c[3], hit[0], hit[1], cat, 'sensor.homelab_stack_' ~ stack_id) | from_json] -%}
+    {%- endfor -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- if stack_id == 'other' -%}
+  {%- for u in _unsorted() | from_json -%}
+    {%- set ns.cards = ns.cards + [_card(u[1], u[1], 'mdi:docker', '', u[0], device_id(u[0]), cat, 'sensor.homelab_stack_other') | from_json] -%}
+  {%- endfor -%}
+{%- endif -%}
+{{- ns.cards | to_json -}}
+{%- endmacro -%}
+
+{#- Containers that are down (any stack) and containers with a newer image -#}
+{%- macro attention_cards() -%}
+{%- set cat = catalog() | from_json -%}
+{%- set idx = _index() | from_json -%}
+{%- set ns = namespace(cards=[], seen=[]) -%}
+{%- for st in cat.stacks -%}{%- for g in st.groups -%}{%- for c in g['items'] -%}
+  {%- set hit = idx.get(c[0] | lower) or idx.get(c[0] | slugify) -%}
+  {%- if hit and c[0] not in cat.oneshot and states(hit[0]) != 'running' -%}
+    {%- set ns.cards = ns.cards + [_card(c[0], c[1], c[2], c[3], hit[0], hit[1], cat, 'sensor.homelab_containers_running') | from_json] -%}
+  {%- endif -%}
+  {%- if hit -%}{%- set ns.seen = ns.seen + [hit[0]] -%}{%- endif -%}
+{%- endfor -%}{%- endfor -%}{%- endfor -%}
+{%- for u in _unsorted() | from_json if states(u[0]) != 'running' -%}
+  {%- set ns.cards = ns.cards + [_card(u[1], u[1], 'mdi:docker', '', u[0], device_id(u[0]), cat, 'sensor.homelab_containers_running') | from_json] -%}
+{%- endfor -%}
+{%- for e in integration_entities('portainer') if e is match('update\\.') and states(e) == 'on' -%}
+  {%- set ns.cards = ns.cards + [{'type': 'custom:bubble-card', 'card_type': 'button', 'button_type': 'state',
+      'entity': e, 'name': device_attr(device_id(e), 'name') or e, 'icon': 'mdi:arrow-up-bold-circle', 'show_state': false,
+      'show_attribute': true, 'attribute': 'latest_version',
+      'button_action': {'tap_action': {'action': 'more-info'}},
+      'styles': '.bubble-icon { color: rgb(100,210,255) !important; }'}] -%}
+{%- endfor -%}
+{{- ns.cards | to_json -}}
+{%- endmacro -%}
+
+{#- ------------------------------------------------------------------------------------------- -#}
+{#- Service cards: one per app integration you've added, with its headline numbers.            -#}
+{#- [integration, title, icon, Caddy name, [[entity suffix regex, icon], ...]]                  -#}
+{#- A card appears only once the integration exists, so the section grows as you add them.      -#}
+{#- ------------------------------------------------------------------------------------------- -#}
+{%- macro service_cards() -%}
+{%- set cat = catalog() | from_json -%}
+{%- set services = [
+  ['adguard', 'AdGuard', 'mdi:shield-check', 'adguard',
+    [['_dns_queries$', 'mdi:dns'], ['_dns_queries_blocked_ratio$', 'mdi:shield-off'], ['_average_processing_speed$', 'mdi:timer-outline']]],
+  ['jellyfin', 'Jellyfin', 'mdi:jellyfish', 'jellyfin', [['_active_clients$', 'mdi:account-multiple']]],
+  ['deluge', 'Deluge', 'mdi:download-network', 'deluge', [['_download_speed$', 'mdi:arrow-down'], ['_upload_speed$', 'mdi:arrow-up']]],
+  ['radarr', 'Radarr', 'mdi:filmstrip', 'radarr', [['_queue$', 'mdi:tray-arrow-down'], ['_movies$', 'mdi:movie-open']]],
+  ['sonarr', 'Sonarr', 'mdi:television-classic', 'sonarr', [['_queue$', 'mdi:tray-arrow-down'], ['_upcoming$', 'mdi:calendar-clock']]],
+  ['lidarr', 'Lidarr', 'mdi:music-circle', 'lidarr', [['_queue$', 'mdi:tray-arrow-down'], ['_wanted$', 'mdi:music-note-plus']]],
+  ['immich', 'Immich', 'mdi:image-multiple', 'immich', [['_photos_count$', 'mdi:image'], ['_videos_count$', 'mdi:video'], ['_disk_usage$', 'mdi:harddisk']]],
+  ['paperless_ngx', 'Paperless', 'mdi:file-document-multiple', 'docs', [['_total_documents$', 'mdi:file-document'], ['_inbox_documents$', 'mdi:inbox']]],
+  ['nextcloud', 'Nextcloud', 'mdi:cloud', 'nextcloud', [['_number_of_files$', 'mdi:file'], ['_amount_of_active_users_last_day$', 'mdi:account']]]
+] -%}
+{%- set ns = namespace(cards=[]) -%}
+{%- for s in services -%}
+  {%- set ents = integration_entities(s[0]) -%}
+  {%- set sub = namespace(list=[]) -%}
+  {%- for p in s[4] -%}
+    {%- set e = ents | select('search', p[0]) | first | default('') -%}
+    {%- if e -%}{%- set sub.list = sub.list + [{'entity': e, 'icon': p[1], 'show_state': true, 'show_background': false}] -%}{%- endif -%}
+  {%- endfor -%}
+  {%- if sub.list -%}
+    {%- set open = {'action': 'url', 'url_path': 'https://' ~ s[3] ~ '.' ~ cat.domain} -%}
+    {%- set ns.cards = ns.cards + [{'type': 'custom:bubble-card', 'card_type': 'button', 'button_type': 'name', 'entity': sub.list[0].entity,
+        'name': s[1], 'icon': s[2], 'tap_action': open, 'button_action': {'tap_action': open},
+        'sub_button': sub.list}] -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- if integration_entities('uptime_kuma') | count > 0 -%}
+  {%- set open = {'action': 'url', 'url_path': 'https://uptime.' ~ cat.domain} -%}
+  {%- set ns.cards = ns.cards + [{'type': 'custom:bubble-card', 'card_type': 'button', 'button_type': 'state',
+      'entity': 'sensor.homelab_monitors_down', 'name': 'Uptime Kuma', 'icon': 'mdi:heart-pulse', 'show_state': true,
+      'tap_action': open, 'button_action': {'tap_action': open}}] -%}
+{%- endif -%}
+{{- ns.cards | to_json -}}
+{%- endmacro -%}

@@ -18,6 +18,12 @@ services:
       - ${APPDATA:-${HOME}/volumes}/homeassistant:/config:Z
       - /etc/localtime:/etc/localtime:ro
       - /run/dbus:/run/dbus:ro         # Bluetooth (Tesla BLE proxy, sensors)
+      # Homelab dashboard, kept in git (see config/DASHBOARD.md)
+      - ./config/custom_templates:/config/custom_templates:ro,z
+      - ./config/packages:/config/packages:ro,z
+      - ./config/themes:/config/themes:ro,z
+      - ./config/dashboards:/config/dashboards:ro,z
+      - ./config/www/homelab:/config/www/homelab:ro,z   # homelab-panel card (/local/homelab/)
     stop_grace_period: 60s
     restart: unless-stopped
 

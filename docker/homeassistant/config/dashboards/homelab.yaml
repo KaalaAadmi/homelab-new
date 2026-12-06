@@ -1,0 +1,622 @@
+# Homelab dashboard (YAML mode). Needs HACS frontend cards: Bubble Card, Mushroom, auto-entities,
+# mini-graph-card. Sensors come from packages/homelab_dashboard.yaml; the container list from
+# custom_templates/homelab.jinja. Setup steps: docker/homeassistant/config/DASHBOARD.md
+
+title: Homelab
+views:
+  # The light design (custom card in www/homelab/homelab-panel.js)
+  - title: Homelab
+    path: home
+    icon: mdi:server-network
+    type: panel
+    theme: Homelab Mist
+    cards:
+      - type: custom:homelab-panel
+        name: Arnav
+
+  # The first version: dark, Bubble Card + Mushroom
+  - title: Classic
+    path: classic
+    icon: mdi:view-dashboard-variant
+    type: sections
+    max_columns: 3
+    dense_section_placement: true
+    theme: Homelab Glass
+    sections:
+      # ------------------------------------------------------------------------------ greeting + chips
+      - type: grid
+        column_span: 3
+        cards:
+          - type: custom:mushroom-title-card
+            title: >-
+              {% set h = now().hour %}{{ 'Good morning' if 5 <= h < 12 else ('Good afternoon' if 12 <= h < 18 else 'Good evening') }}, Arnav
+            subtitle: "{{ states('sensor.homelab_summary') }}"
+            grid_options: {columns: full}
+          - type: custom:mushroom-chips-card
+            alignment: start
+            grid_options: {columns: full}
+            chips:
+              - type: template
+                entity: sensor.homelab_containers_running
+                icon: mdi:docker
+                icon_color: "{{ 'red' if states('sensor.homelab_containers_down') | int(0) > 0 else 'green' }}"
+                content: >-
+                  {{ states('sensor.homelab_containers_running') }}/{{ state_attr('sensor.homelab_containers_running', 'total') }}
+                tap_action: {action: more-info}
+              - type: conditional
+                conditions:
+                  - condition: numeric_state
+                    entity: sensor.homelab_updates
+                    above: 0
+                chip:
+                  type: template
+                  entity: sensor.homelab_updates
+                  icon: mdi:arrow-up-bold-circle
+                  icon_color: light-blue
+                  content: "{{ states('sensor.homelab_updates') }} updates"
+                  tap_action: {action: more-info}
+              - type: template
+                entity: sensor.homelab_cpu
+                icon: mdi:cpu-64-bit
+                icon_color: "{{ 'red' if states('sensor.homelab_cpu') | float(0) > 85 else ('amber' if states('sensor.homelab_cpu') | float(0) > 60 else 'indigo') }}"
+                content: "{{ states('sensor.homelab_cpu') }}%"
+                tap_action: {action: more-info}
+              - type: template
+                entity: sensor.homelab_ram
+                icon: mdi:memory
+                icon_color: "{{ 'red' if states('sensor.homelab_ram') | float(0) > 90 else ('amber' if states('sensor.homelab_ram') | float(0) > 75 else 'purple') }}"
+                content: "{{ states('sensor.homelab_ram') }}%"
+                tap_action: {action: more-info}
+              - type: template
+                entity: sensor.homelab_disk
+                icon: mdi:harddisk
+                icon_color: "{{ 'red' if states('sensor.homelab_disk') | float(0) > 90 else ('amber' if states('sensor.homelab_disk') | float(0) > 75 else 'cyan') }}"
+                content: "{{ states('sensor.homelab_disk') }}%"
+                tap_action: {action: more-info}
+              - type: template
+                entity: sensor.homelab_cpu_temperature
+                icon: mdi:thermometer
+                icon_color: "{{ 'red' if states('sensor.homelab_cpu_temperature') | float(0) > 85 else ('amber' if states('sensor.homelab_cpu_temperature') | float(0) > 70 else 'teal') }}"
+                content: "{{ states('sensor.homelab_cpu_temperature') }}°"
+                tap_action: {action: more-info}
+              - type: template
+                entity: sensor.homelab_last_boot
+                icon: mdi:clock-check-outline
+                icon_color: grey
+                content: >-
+                  {% set b = states('sensor.homelab_last_boot') | as_datetime %}{{ 'up ' ~ time_since(b) if b else '' }}
+                tap_action: {action: more-info}
+              - type: conditional
+                conditions:
+                  - condition: state
+                    entity: sensor.homelab_dns_blocked
+                    state_not: unavailable
+                chip:
+                  type: template
+                  entity: sensor.homelab_dns_blocked
+                  icon: mdi:shield-check
+                  icon_color: green
+                  content: "{{ states('sensor.homelab_dns_blocked') }}% blocked"
+                  tap_action: {action: url, url_path: "https://adguard.home.arnavbhattacharya.com"}
+
+      # ------------------------------------------------------------------------------ needs attention
+      # Only shows when a container is down or has a newer image.
+      - type: grid
+        column_span: 3
+        visibility:
+          - condition: or
+            conditions:
+              - condition: numeric_state
+                entity: sensor.homelab_containers_down
+                above: 0
+              - condition: numeric_state
+                entity: sensor.homelab_updates
+                above: 0
+        cards:
+          - type: heading
+            heading: Needs attention
+            heading_style: title
+            icon: mdi:alert-circle-outline
+          - type: custom:auto-entities
+            show_empty: false
+            unique: false
+            card:
+              type: grid
+              columns: 3
+              square: false
+            card_param: cards
+            filter:
+              template: >-
+                {% from 'homelab.jinja' import attention_cards %}{{ attention_cards() | from_json }}
+            grid_options: {columns: full}
+
+      # ------------------------------------------------------------------------------ stacks
+      # Tap a stack to open its pop-up with every container in it.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Stacks
+            heading_style: title
+            icon: mdi:layers-triple
+            badges:
+              - type: entity
+                entity: sensor.homelab_containers_running
+                show_state: true
+                show_icon: true
+                color: green
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            entity: sensor.homelab_stack_media
+            name: Media & reading
+            icon: mdi:play-box-multiple
+            show_state: true
+            tap_action: {action: navigate, navigation_path: "#media"}
+            button_action:
+              tap_action: {action: navigate, navigation_path: "#media"}
+            grid_options: {columns: 6}
+            styles: |
+              .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(255, 159, 10,.16)' : 'rgba(255,255,255,.06)')} !important; }
+              .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(255, 159, 10)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+              .bubble-state { opacity: .75; }
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            entity: sensor.homelab_stack_arr
+            name: Arr & downloads
+            icon: mdi:download-box
+            show_state: true
+            tap_action: {action: navigate, navigation_path: "#arr"}
+            button_action:
+              tap_action: {action: navigate, navigation_path: "#arr"}
+            grid_options: {columns: 6}
+            styles: |
+              .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(100, 210, 255,.16)' : 'rgba(255,255,255,.06)')} !important; }
+              .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(100, 210, 255)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+              .bubble-state { opacity: .75; }
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            entity: sensor.homelab_stack_ai
+            name: AI
+            icon: mdi:creation
+            show_state: true
+            tap_action: {action: navigate, navigation_path: "#ai"}
+            button_action:
+              tap_action: {action: navigate, navigation_path: "#ai"}
+            grid_options: {columns: 6}
+            styles: |
+              .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(191, 90, 242,.16)' : 'rgba(255,255,255,.06)')} !important; }
+              .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(191, 90, 242)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+              .bubble-state { opacity: .75; }
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            entity: sensor.homelab_stack_smarthome
+            name: Smart home
+            icon: mdi:home-automation
+            show_state: true
+            tap_action: {action: navigate, navigation_path: "#smarthome"}
+            button_action:
+              tap_action: {action: navigate, navigation_path: "#smarthome"}
+            grid_options: {columns: 6}
+            styles: |
+              .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(48, 209, 88,.16)' : 'rgba(255,255,255,.06)')} !important; }
+              .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(48, 209, 88)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+              .bubble-state { opacity: .75; }
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            entity: sensor.homelab_stack_network
+            name: Network & security
+            icon: mdi:shield-lock
+            show_state: true
+            tap_action: {action: navigate, navigation_path: "#network"}
+            button_action:
+              tap_action: {action: navigate, navigation_path: "#network"}
+            grid_options: {columns: 6}
+            styles: |
+              .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(10, 132, 255,.16)' : 'rgba(255,255,255,.06)')} !important; }
+              .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(10, 132, 255)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+              .bubble-state { opacity: .75; }
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            entity: sensor.homelab_stack_ops
+            name: Monitoring & ops
+            icon: mdi:monitor-dashboard
+            show_state: true
+            tap_action: {action: navigate, navigation_path: "#ops"}
+            button_action:
+              tap_action: {action: navigate, navigation_path: "#ops"}
+            grid_options: {columns: 6}
+            styles: |
+              .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(255, 214, 10,.16)' : 'rgba(255,255,255,.06)')} !important; }
+              .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(255, 214, 10)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+              .bubble-state { opacity: .75; }
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            entity: sensor.homelab_stack_data
+            name: Files & data
+            icon: mdi:database
+            show_state: true
+            tap_action: {action: navigate, navigation_path: "#data"}
+            button_action:
+              tap_action: {action: navigate, navigation_path: "#data"}
+            grid_options: {columns: 6}
+            styles: |
+              .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(94, 92, 230,.16)' : 'rgba(255,255,255,.06)')} !important; }
+              .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(94, 92, 230)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+              .bubble-state { opacity: .75; }
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            entity: sensor.homelab_stack_apps
+            name: Apps
+            icon: mdi:apps
+            show_state: true
+            tap_action: {action: navigate, navigation_path: "#apps"}
+            button_action:
+              tap_action: {action: navigate, navigation_path: "#apps"}
+            grid_options: {columns: 6}
+            styles: |
+              .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(99, 230, 190,.16)' : 'rgba(255,255,255,.06)')} !important; }
+              .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(99, 230, 190)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+              .bubble-state { opacity: .75; }
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            entity: sensor.homelab_stack_other
+            name: Unsorted
+            icon: mdi:docker
+            show_state: true
+            tap_action: {action: navigate, navigation_path: "#other"}
+            button_action:
+              tap_action: {action: navigate, navigation_path: "#other"}
+            grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: sensor.homelab_stack_other
+                state_not: Empty
+            styles: |
+              .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(152, 152, 160,.16)' : 'rgba(255,255,255,.06)')} !important; }
+              .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(152, 152, 160)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+              .bubble-state { opacity: .75; }
+
+      # ------------------------------------------------------------------------------ host
+      - type: grid
+        cards:
+          - type: heading
+            heading: K8 Plus
+            heading_style: title
+            icon: mdi:server
+            badges:
+              - type: entity
+                entity: sensor.homelab_last_boot
+                show_state: true
+                show_icon: true
+          - type: custom:mini-graph-card
+            entities: [sensor.homelab_cpu]
+            name: CPU
+            icon: mdi:cpu-64-bit
+            hours_to_show: 6
+            points_per_hour: 12
+            line_width: 3
+            font_size: 70
+            line_color: "#8e8cff"
+            animate: true
+            show: {labels: false, legend: false, fill: fade, extrema: false}
+            grid_options: {columns: 6}
+          - type: custom:mini-graph-card
+            entities: [sensor.homelab_ram]
+            name: Memory
+            icon: mdi:memory
+            hours_to_show: 6
+            points_per_hour: 12
+            line_width: 3
+            font_size: 70
+            line_color: "#bf5af2"
+            animate: true
+            show: {labels: false, legend: false, fill: fade, extrema: false}
+            grid_options: {columns: 6}
+          - type: custom:mini-graph-card
+            entities: [sensor.homelab_disk]
+            name: Disk
+            icon: mdi:harddisk
+            hours_to_show: 168
+            points_per_hour: 1
+            line_width: 3
+            font_size: 70
+            line_color: "#64d2ff"
+            animate: true
+            show: {labels: false, legend: false, fill: fade, extrema: false}
+            grid_options: {columns: 6}
+          - type: custom:mini-graph-card
+            entities: [sensor.homelab_cpu_temperature]
+            name: Temperature
+            icon: mdi:thermometer
+            hours_to_show: 6
+            points_per_hour: 12
+            line_width: 3
+            font_size: 70
+            animate: true
+            color_thresholds:
+              - {value: 0, color: "#30d158"}
+              - {value: 65, color: "#ffd60a"}
+              - {value: 80, color: "#ff453a"}
+            show: {labels: false, legend: false, fill: fade, extrema: false}
+            grid_options: {columns: 6}
+          - type: custom:mini-graph-card
+            name: Network
+            icon: mdi:swap-vertical
+            hours_to_show: 6
+            points_per_hour: 30
+            line_width: 2
+            font_size: 70
+            animate: true
+            entities:
+              - entity: sensor.homelab_network_down
+                name: Down
+                color: "#30d158"
+              - entity: sensor.homelab_network_up
+                name: Up
+                color: "#64d2ff"
+            show: {labels: false, legend: true, fill: fade, extrema: false}
+            grid_options: {columns: full}
+
+      # ------------------------------------------------------------------------------ services
+      # Fills in by itself as you add app integrations (AdGuard, Jellyfin, Deluge, Radarr, Sonarr,
+      # Lidarr, Immich, Paperless, Nextcloud, Uptime Kuma). Anything playing shows on top.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Services
+            heading_style: title
+            icon: mdi:apps
+          - type: custom:auto-entities
+            show_empty: false
+            card:
+              type: vertical-stack
+            card_param: cards
+            filter:
+              include:
+                - domain: media_player
+                  state: playing
+                  options:
+                    type: custom:bubble-card
+                    card_type: media-player
+            grid_options: {columns: full}
+          - type: custom:auto-entities
+            show_empty: false
+            unique: false
+            card:
+              type: grid
+              columns: 2
+              square: false
+            card_param: cards
+            filter:
+              template: >-
+                {% from 'homelab.jinja' import service_cards %}{{ service_cards() | from_json }}
+            grid_options: {columns: full}
+
+      # ------------------------------------------------------------------------------ pop-ups (hidden until opened)
+      - type: grid
+        column_span: 3
+        cards:
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: pop-up
+                hash: "#media"
+                entity: sensor.homelab_stack_media
+                button_type: state
+                name: Media & reading
+                icon: mdi:play-box-multiple
+                show_state: true
+                width_desktop: 560px
+                styles: |
+                  .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(255, 159, 10,.16)' : 'rgba(255,255,255,.06)')} !important; }
+                  .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(255, 159, 10)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+                  .bubble-state { opacity: .75; }
+              - type: custom:auto-entities
+                show_empty: true
+                unique: false
+                card:
+                  type: vertical-stack
+                card_param: cards
+                filter:
+                  template: >-
+                    {% from 'homelab.jinja' import stack_cards %}{{ stack_cards('media') | from_json }}
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: pop-up
+                hash: "#arr"
+                entity: sensor.homelab_stack_arr
+                button_type: state
+                name: Arr & downloads
+                icon: mdi:download-box
+                show_state: true
+                width_desktop: 560px
+                styles: |
+                  .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(100, 210, 255,.16)' : 'rgba(255,255,255,.06)')} !important; }
+                  .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(100, 210, 255)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+                  .bubble-state { opacity: .75; }
+              - type: custom:auto-entities
+                show_empty: true
+                unique: false
+                card:
+                  type: vertical-stack
+                card_param: cards
+                filter:
+                  template: >-
+                    {% from 'homelab.jinja' import stack_cards %}{{ stack_cards('arr') | from_json }}
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: pop-up
+                hash: "#ai"
+                entity: sensor.homelab_stack_ai
+                button_type: state
+                name: AI
+                icon: mdi:creation
+                show_state: true
+                width_desktop: 560px
+                styles: |
+                  .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(191, 90, 242,.16)' : 'rgba(255,255,255,.06)')} !important; }
+                  .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(191, 90, 242)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+                  .bubble-state { opacity: .75; }
+              - type: custom:auto-entities
+                show_empty: true
+                unique: false
+                card:
+                  type: vertical-stack
+                card_param: cards
+                filter:
+                  template: >-
+                    {% from 'homelab.jinja' import stack_cards %}{{ stack_cards('ai') | from_json }}
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: pop-up
+                hash: "#smarthome"
+                entity: sensor.homelab_stack_smarthome
+                button_type: state
+                name: Smart home
+                icon: mdi:home-automation
+                show_state: true
+                width_desktop: 560px
+                styles: |
+                  .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(48, 209, 88,.16)' : 'rgba(255,255,255,.06)')} !important; }
+                  .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(48, 209, 88)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+                  .bubble-state { opacity: .75; }
+              - type: custom:auto-entities
+                show_empty: true
+                unique: false
+                card:
+                  type: vertical-stack
+                card_param: cards
+                filter:
+                  template: >-
+                    {% from 'homelab.jinja' import stack_cards %}{{ stack_cards('smarthome') | from_json }}
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: pop-up
+                hash: "#network"
+                entity: sensor.homelab_stack_network
+                button_type: state
+                name: Network & security
+                icon: mdi:shield-lock
+                show_state: true
+                width_desktop: 560px
+                styles: |
+                  .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(10, 132, 255,.16)' : 'rgba(255,255,255,.06)')} !important; }
+                  .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(10, 132, 255)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+                  .bubble-state { opacity: .75; }
+              - type: custom:auto-entities
+                show_empty: true
+                unique: false
+                card:
+                  type: vertical-stack
+                card_param: cards
+                filter:
+                  template: >-
+                    {% from 'homelab.jinja' import stack_cards %}{{ stack_cards('network') | from_json }}
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: pop-up
+                hash: "#ops"
+                entity: sensor.homelab_stack_ops
+                button_type: state
+                name: Monitoring & ops
+                icon: mdi:monitor-dashboard
+                show_state: true
+                width_desktop: 560px
+                styles: |
+                  .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(255, 214, 10,.16)' : 'rgba(255,255,255,.06)')} !important; }
+                  .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(255, 214, 10)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+                  .bubble-state { opacity: .75; }
+              - type: custom:auto-entities
+                show_empty: true
+                unique: false
+                card:
+                  type: vertical-stack
+                card_param: cards
+                filter:
+                  template: >-
+                    {% from 'homelab.jinja' import stack_cards %}{{ stack_cards('ops') | from_json }}
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: pop-up
+                hash: "#data"
+                entity: sensor.homelab_stack_data
+                button_type: state
+                name: Files & data
+                icon: mdi:database
+                show_state: true
+                width_desktop: 560px
+                styles: |
+                  .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(94, 92, 230,.16)' : 'rgba(255,255,255,.06)')} !important; }
+                  .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(94, 92, 230)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+                  .bubble-state { opacity: .75; }
+              - type: custom:auto-entities
+                show_empty: true
+                unique: false
+                card:
+                  type: vertical-stack
+                card_param: cards
+                filter:
+                  template: >-
+                    {% from 'homelab.jinja' import stack_cards %}{{ stack_cards('data') | from_json }}
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: pop-up
+                hash: "#apps"
+                entity: sensor.homelab_stack_apps
+                button_type: state
+                name: Apps
+                icon: mdi:apps
+                show_state: true
+                width_desktop: 560px
+                styles: |
+                  .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(99, 230, 190,.16)' : 'rgba(255,255,255,.06)')} !important; }
+                  .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(99, 230, 190)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+                  .bubble-state { opacity: .75; }
+              - type: custom:auto-entities
+                show_empty: true
+                unique: false
+                card:
+                  type: vertical-stack
+                card_param: cards
+                filter:
+                  template: >-
+                    {% from 'homelab.jinja' import stack_cards %}{{ stack_cards('apps') | from_json }}
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: pop-up
+                hash: "#other"
+                entity: sensor.homelab_stack_other
+                button_type: state
+                name: Unsorted
+                icon: mdi:docker
+                show_state: true
+                width_desktop: 560px
+                styles: |
+                  .bubble-icon-container { background: ${state.includes('down') ? 'rgba(255,69,58,.20)' : (state.startsWith('All') ? 'rgba(152, 152, 160,.16)' : 'rgba(255,255,255,.06)')} !important; }
+                  .bubble-icon { color: ${state.includes('down') ? 'rgb(255,69,58)' : (state.startsWith('All') ? 'rgb(152, 152, 160)' : 'var(--secondary-text-color)')} !important; opacity: 1 !important; }
+                  .bubble-state { opacity: .75; }
+              - type: custom:auto-entities
+                show_empty: true
+                unique: false
+                card:
+                  type: vertical-stack
+                card_param: cards
+                filter:
+                  template: >-
+                    {% from 'homelab.jinja' import stack_cards %}{{ stack_cards('other') | from_json }}
