@@ -369,6 +369,8 @@ devices on Tailscale, and nothing exposed to the internet.
    (`ws://localhost:5580/ws`).
 5. When the ZBT-2 dongle arrives: plug it in, put the path from `ls /dev/serial/by-id/` in
    `ZIGBEE_DEVICE` in `.env`, then `docker compose --profile zigbee up -d`.
+6. **Homelab dashboard** (every container by stack, host graphs, light/dark): follow
+   `docker/homeassistant/README.md`.
 
 ## Media stack: wiring inside the apps
 

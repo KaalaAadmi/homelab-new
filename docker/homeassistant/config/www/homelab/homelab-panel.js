@@ -11,7 +11,7 @@
  *   theme: auto                      # auto (follow Home Assistant's light/dark mode) | light | dark
  *   show_theme_switch: true          # the Auto / Light / Dark switch in the top right
  */
-const HLP_VERSION = "1.2.0";
+const HLP_VERSION = "1.3.0";
 
 const STACK_COLORS = {
   media: "#d9822b", arr: "#4d9fc4", ai: "#8b7bd8", smarthome: "#4f9a8b",
@@ -285,7 +285,7 @@ class HomelabPanel extends HTMLElement {
       </div>`;
 
     return `
-      <div class="page">
+      <div class="pc"><div class="page">
         <header class="hero">
           <div>
             <h1>${esc(this._greeting())}</h1>
@@ -305,7 +305,7 @@ class HomelabPanel extends HTMLElement {
           ${this._resCard(m, ram, disk, temp)}
         </div>
         <div class="foot">homelab-panel ${HLP_VERSION}</div>
-      </div>
+      </div></div>
       ${this._detail ? this._detailHtml(m) : this._sheet ? this._sheetHtml(m) : ""}`;
   }
 
@@ -712,7 +712,8 @@ class HomelabPanel extends HTMLElement {
     const body = this._root?.querySelector(".map-body");
     const svg = body?.querySelector("svg.lines");
     if (!body || !svg) return;
-    if (getComputedStyle(body.querySelector(".col.host")).display === "none") {
+    const stacksCol = body.querySelector(".col.stacks");
+    if (stacksCol && getComputedStyle(stacksCol).flexDirection === "row") {
       svg.innerHTML = "";
       const sc = body.querySelector(".col.stacks"), el = body.querySelector(".node.sel");
       if (sc && el && this._scrolledTo !== this._sel) { sc.scrollLeft = el.offsetLeft - sc.offsetLeft - 8; this._scrolledTo = this._sel; }
@@ -725,7 +726,8 @@ class HomelabPanel extends HTMLElement {
       return [side === "r" ? r.right - box.left : r.left - box.left, r.top - box.top + r.height / 2];
     };
     const curve = ([x1, y1], [x2, y2]) => { const dx = (x2 - x1) * 0.55; return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`; };
-    const host = body.querySelector('[data-anchor="host"]');
+    const hostEl = body.querySelector('[data-anchor="host"]');
+    const host = hostEl && hostEl.getClientRects().length ? hostEl : null;
     let out = "";
     const m = this._m;
     for (const s of m.stacks) {
@@ -903,7 +905,7 @@ svg.lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 .node-s { font-size:11px; }
 .badge { position:absolute; top:-6px; left:26px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; color:var(--solid); font-size:10px; font-weight:700;
   display:grid; place-items:center; border:2px solid var(--solid); }
-.col.chips { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:9px 12px; align-content:center; }
+.col.chips { display:grid; gap:9px 12px; align-content:center; }
 .chip { display:flex; align-items:center; gap:9px; background:var(--solid); border:1px solid var(--line); border-radius:14px; padding:7px 10px 7px 7px; cursor:pointer;
   box-shadow:0 1px 2px var(--sh1), 0 6px 16px var(--sh1); position:relative; min-width:0; }
 .chip:hover { box-shadow:0 0 0 1px rgba(63,154,125,.25), 0 8px 20px rgba(20,40,35,.08); }
@@ -1018,26 +1020,41 @@ svg.lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:
 .d-stats { grid-template-columns:repeat(4, 1fr); margin-top:12px; }
 .sheet-foot { display:flex; justify-content:space-between; align-items:center; margin-top:22px; font-size:12px; color:var(--muted); }
 
-/* tablet */
-@media (max-width: 1100px) {
+/* Layout follows the card's own width (sidebar open or not, any screen), via container queries.
+   Sheets are fixed to the screen, so they follow the window instead. */
+.pc { container: page / inline-size; }
+.map { container: map / inline-size; }
+.col.chips { grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); }
+
+@container page (max-width: 1180px) {
   .row.main, .row.bottom { grid-template-columns: minmax(0,1fr); }
-  .map-body { grid-template-columns: 130px 190px minmax(0,1fr); column-gap:44px; }
 }
-/* phone: no lines, stacks become a scroller */
-@media (max-width: 760px) {
-  .hint { flex-direction:column; align-items:flex-start; }
-  .mem.extra { display:none; }
+@container page (max-width: 900px) {
+  .host-grid { grid-template-columns:1fr; } .chart { border-left:none; padding-left:0; }
+}
+@container page (max-width: 760px) {
   .page { padding:20px 14px 12px; }
   .hero h1 { font-size:26px; }
   .hero { flex-direction:column-reverse; gap:12px; } .mode { align-self:flex-end; }
   .stats { grid-template-columns:repeat(2, 1fr); } .stats .stat:last-child { grid-column:span 2; }
   .stat-n { font-size:28px; }
+  .mem.extra { display:none; }
+}
+/* map, medium: drop the K8 Plus drawing, keep stacks → containers with lines */
+@container map (max-width: 880px) {
+  .map-body { grid-template-columns: 190px minmax(0,1fr); column-gap:46px; }
+  .col.host { display:none; }
+}
+/* map, small: stacks become a scroller, containers a grid, no lines */
+@container map (max-width: 600px) {
   .map-body { display:block; min-height:0; }
   .col.host { display:none; }
   .col.stacks { flex-direction:row; overflow-x:auto; gap:8px; padding:4px 2px 12px; scrollbar-width:none; }
   .node { flex:none; } .node.sel { transform:none; }
-  .col.chips { grid-template-columns:1fr 1fr; gap:8px; }
-  .host-grid { grid-template-columns:1fr; } .chart { border-left:none; padding-left:0; }
+  .col.chips { grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+}
+@media (max-width: 760px) {
+  .hint { flex-direction:column; align-items:flex-start; }
   .sheet-head { padding:22px 20px 14px; } .sheet-head h2 { font-size:28px; margin-top:44px; }
   .sheet-art { width:130px; right:64px; top:10px; }
   .sheet-body { padding:4px 16px 20px; }
