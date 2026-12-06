@@ -1,4 +1,40 @@
-# Homelab dashboard for Home Assistant
+# Home Assistant
+
+Everything for the smart home and the Home Assistant dashboard of the homelab. It runs on whichever box
+is in Dublin (the Zigbee dongle and the devices have to be in the same house).
+
+## What runs here
+
+| Service | What it's for | Reach it |
+|---|---|---|
+| `homeassistant` | Home Assistant (container install, host network) | `https://ha.home.arnavbhattacharya.com`, or `http://<box>:8123` |
+| `music-assistant` | Music player for the library and streaming services | `https://music.…`, port 8095 |
+| `esphome` | Builds and flashes the Voice PE firmware ("Hey Yeti") | `https://esphome.…` (Authentik + its own login) |
+| `mosquitto` | MQTT broker for Home Assistant and Zigbee2MQTT | `localhost:1883` |
+| `matter-server` | Matter controller | `ws://localhost:5580/ws` |
+| `zigbee2mqtt` | Zigbee, only with `--profile zigbee` once the ZBT-2 dongle is plugged in | `https://zigbee.…` |
+
+```
+docker/homeassistant/
+  compose.yaml          the services above, plus the dashboard mounts
+  configuration.yaml    lines to merge into Home Assistant's real configuration.yaml
+  mosquitto.conf        MQTT broker settings
+  .env.example          copy to .env: MQTT login, ESPHome login, Zigbee dongle path
+  config/               the Homelab dashboard (below)
+```
+
+First start (MQTT login, the Caddy proxy lines, the MQTT and Matter integrations) is in the main
+README's **Home Assistant** section. After that:
+
+```bash
+cd ~/homelab/docker/homeassistant
+docker compose up -d                       # everything except Zigbee
+docker compose --profile zigbee up -d      # once ZIGBEE_DEVICE is set in .env
+```
+
+---
+
+# Homelab dashboard
 
 A Home Assistant dashboard for the whole K8 Plus: every container grouped by stack, with live state,
 memory use, start/stop, restart and image-update badges, plus host graphs. Everything lives in git and
@@ -8,26 +44,26 @@ The dashboard has two views:
 
 | View | Look | Needs |
 |---|---|---|
-| **Homelab** | Light, soft glass cards with a host → stack → container map (one custom card) | Nothing extra |
+| **Homelab** | Soft glass cards with a host → stack → container map, light or dark (one custom card) | Nothing extra |
 | **Classic** | Dark, Bubble Card + Mushroom | Four cards from the Marketplace (step 4) |
 
-## What's in this folder
+## Dashboard files
 
 ```
 config/
   www/homelab/homelab-panel.js     the Homelab view: a self-contained custom card
   custom_templates/homelab.jinja   the container catalog (stacks, titles, icons, web addresses) + Classic's card builders
   packages/homelab_dashboard.yaml  sensors: catalog, counts per stack, CPU / RAM / disk / temp / network, summary line
-  themes/homelab_glass.yaml        two themes: "Homelab Mist" (light) and "Homelab Glass" (dark)
+  themes/homelab_glass.yaml        "Homelab Mist" (Homelab view, light + dark) and "Homelab Glass" (Classic, dark)
   dashboards/homelab.yaml          the dashboard itself (YAML mode)
 ```
 
-`../compose.yaml` mounts each of these into `/config` read-only, and `../configuration.yaml` holds the
+`compose.yaml` mounts each of these into `/config` read-only, and `configuration.yaml` holds the
 lines Home Assistant needs to load them.
 
 ## Before you start
 
-- Home Assistant running from `docker/homeassistant/compose.yaml` (container, not Home Assistant OS).
+- Home Assistant running from this folder's `compose.yaml` (container, not Home Assistant OS).
 - Portainer running (`docker/portainer`), reachable on port 9443 on the box.
 - This repo cloned at `~/homelab` on the box, on a branch that has this folder.
 
@@ -63,7 +99,7 @@ homeassistant:
 frontend:
   themes: !include_dir_merge_named themes
   extra_module_url:
-    - /local/homelab/homelab-panel.js?v=1.0.0
+    - /local/homelab/homelab-panel.js?v=1.3.0
 
 lovelace:
   dashboards:
@@ -134,13 +170,43 @@ Click **Homelab** in the sidebar. To land on it by default: your profile (bottom
   and how many containers are running, stopped or have a newer image. Tap the yellow banner or a
   tile with problems to see just those containers.
 - **Homelab map**: tap a stack to fan out its containers; tap it again, or tap a container, to open
-  the stack's sheet.
+  the stack's sheet. The map fits the card's width: on a wide screen you see K8 Plus → stacks →
+  containers; with the sidebar open or on a laptop the K8 Plus drawing drops out; on a phone the stacks
+  become a row you scroll sideways.
 - **Sheet**: one tile per container. The switch starts or stops it, **Restart** restarts it, **Open**
   goes to its web page (`https://<name>.home.arnavbhattacharya.com`), **Update** shows the new image.
   The switch and Restart need a second tap within 4 seconds, so a stray tap does nothing. Core
   containers (Home Assistant, Portainer, Caddy, AdGuard, Postgres, Mosquitto, Gluetun, Cloudflared,
   Authentik, the socket proxies) show a lock instead of a switch: restart only.
-- Tap the icon or name of a container for Home Assistant's own detail dialog and history.
+- **Details**: tap any number (a pill, a "Right now" row, a resource bar) or a container's icon or
+  name for its detail panel: a history chart with 6 h / 24 h / 7 d (hover or drag for exact values),
+  now / average / lowest / peak, and for containers the start/stop, restart, open and update controls.
+  **More in Home Assistant** at the bottom opens Home Assistant's own dialog. That dialog (and the
+  Update one) uses your Home Assistant profile theme, not the dashboard's.
+
+## Light and dark mode
+
+The Homelab view has a light and a dark palette. By default it follows Home Assistant's own mode, and
+the **Auto / Light / Dark** switch in its top-right corner changes that mode:
+
+- **Auto** follows your device (dark at night if your phone or Mac switches).
+- **Light** / **Dark** lock it.
+
+The switch sets the same preference as **Profile → Theme → Light/Dark/Auto**, so the sidebar, top bar
+and dialogs change with the dashboard, and the choice is saved on your Home Assistant account.
+
+To lock the dashboard itself regardless of that setting, set `theme:` on the card in
+`dashboards/homelab.yaml` (the switch hides when you do):
+
+```yaml
+- type: custom:homelab-panel
+  name: Arnav
+  theme: dark              # auto | light | dark
+  show_theme_switch: true  # false hides the switch but keeps following Home Assistant
+```
+
+The view uses the **Homelab Mist** theme, which has matching light and dark modes, so the top bar
+blends in either way.
 
 ## Changing things
 
@@ -159,6 +225,20 @@ A container that's running but missing from the catalog still shows up, under **
 
 `git pull` on the box updates everything; the mounts are read-only so Home Assistant never writes back.
 
+## Updating the dashboard
+
+After `git pull` (or applying a patch), only the card file needs the extra steps:
+
+1. In `~/volumes/homeassistant/configuration.yaml`, set the version in `extra_module_url` to the one in
+   this folder's `configuration.yaml` (currently `?v=1.3.0`). The new number makes browsers fetch the
+   new file instead of a cached one.
+2. `docker compose restart homeassistant`
+3. Hard-refresh the browser (Cmd+Shift+R). On the phone app: Settings → Companion app → Debugging →
+   Reset frontend cache, or close and reopen the app.
+
+The version is printed at the bottom of the Homelab view (`homelab-panel 1.3.0`), so you can check
+which one is loaded.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -171,4 +251,6 @@ A container that's running but missing from the catalog still shows up, under **
 | "Add the Portainer integration to see your containers" | Step 5. |
 | Pills and graphs show dashes | Step 6: the System Monitor entities aren't enabled yet. The 24-hour graph fills in over the next few minutes. |
 | A container says "not created" but it's running | Portainer named it differently. Developer tools → States, search `_state`, and use the name before `_state` in the catalog. |
+| The map squeezes containers into icons | You're on homelab-panel 1.2.0 or older; update (above). 1.3.0 sizes the map by the card's width. |
+| A container's memory looks far too high | Portainer's memory figure can include file cache that Linux frees on demand. Compare with `docker stats --no-stream` (which leaves cache out) and `free -h`. |
 | Stacks or sheets are empty | Developer tools → States: `sensor.homelab_catalog` should exist. If not, check the logs for a template error and that `custom_templates/` is mounted. |
