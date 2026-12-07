@@ -14,7 +14,7 @@ from .clients import (ChaptarrClient, LidarrClient, MylarClient, RadarrClient, S
                       SuwayomiClient)
 from .config import Settings
 from .db import Store
-from .models import Kind, RequestError, Requester, Result, Status
+from .models import Kind, Release, RequestError, Requester, Result, Status
 
 log = logging.getLogger(__name__)
 ANIME_LANGS = {"ja", "zh", "ko"}
@@ -81,6 +81,19 @@ def find_dirs(root: str, title: str, max_depth: int = 3) -> list[str]:
 
 
 @dataclass
+class Target:
+    """A film or series sitting in Radarr/Sonarr (unmonitored, not searched yet), ready for
+    someone to pick which version to download."""
+    kind: Kind
+    app: str                      # "radarr" or "sonarr"
+    item_id: int
+    title: str
+    profile: str                  # the quality profile its versions are checked against
+    seasons: list[int]            # series only; specials (season 0) left out
+    tvdb_id: int | None = None
+
+
+@dataclass
 class Space:
     total: int
     used: int
@@ -109,7 +122,8 @@ class Sherpa:
                    chaptarr=ChaptarrClient(s.chaptarr_url, s.chaptarr_api_key, s.chaptarr_ebook_root,
                                            s.chaptarr_audiobook_root),
                    mylar=MylarClient(s.mylar_url, s.mylar_api_key),
-                   suwayomi=SuwayomiClient(s.suwayomi_url, s.suwayomi_user, s.suwayomi_password, s.suwayomi_source))
+                   suwayomi=SuwayomiClient(s.suwayomi_url, s.suwayomi_user, s.suwayomi_password, s.suwayomi_source,
+                                           s.suwayomi_langs))
 
     async def close(self) -> None:
         for c in (self.seerr, self.radarr, self.sonarr, self.lidarr, self.chaptarr, self.mylar, self.suwayomi):
@@ -125,7 +139,8 @@ class Sherpa:
         query = query.strip()
         if len(query) < 2:
             raise RequestError("Type at least two letters to search.")
-        results = await self.client_for(kind).search(query, kind, self.s.max_results)
+        limit = min(25, self.s.manga_max_results) if kind is Kind.MANGA else self.s.max_results
+        results = await self.client_for(kind).search(query, kind, limit)
         for r in results:                # mark things Sherpa already tracks as taken
             if not r.in_library:
                 ref = self.tracked_ref(kind, r)
@@ -171,6 +186,92 @@ class Sherpa:
             details["format"] = fmt
         row, created = await self.db.add_request(
             kind=kind.value, title=result.title, year=result.year, app=kind.app, app_ref=ref,
+            requested_by=who.discord_id, requested_by_name=who.name, source=who.source,
+            yeti_user_id=who.yeti_user_id, details=details)
+        out = dict(row)
+        out["already_tracked"] = not created
+        return out
+
+    # ------------------------------------------------------------------ choose a version
+    # "Choose size" in Discord: instead of letting Seerr add the film or series and grab
+    # whatever Radarr/Sonarr think is best, Sherpa adds it the way Seerr would (Seerr's own
+    # profile and folder settings) but unmonitored and without searching, lists every version
+    # the quality profile accepts, and grabs the one the person picks.
+
+    async def _check_not_taken(self, kind: Kind, result: Result) -> None:
+        existing = await self.db.get(kind.app, result.ref)
+        if existing and existing["status"] != Status.DELETED.value:
+            raise RequestError(f"{result.display} was already requested by {existing['requested_by_name']}.")
+
+    async def prepare_versions(self, kind: Kind, result: Result) -> Target:
+        if kind.app != "seerr":
+            raise RequestError("Choosing a version works for films, series and anime.")
+        await self._check_not_taken(kind, result)
+        mt, tmdb = result.ref.split(":")
+        if mt == "movie":
+            cfg = await self.seerr.arr_settings("radarr")
+            profile_id = int(cfg["activeProfileId"])
+            if kind is Kind.ANIME:
+                profile_id = await self.radarr.profile_id(self.s.radarr_anime_profile) or profile_id
+            movie = await self.radarr.ensure_movie(int(tmdb), profile_id, cfg["activeDirectory"],
+                                                   cfg.get("minimumAvailability") or "released")
+            return Target(kind, "radarr", int(movie["id"]), movie.get("title") or result.title,
+                          await self.radarr.profile_name(int(movie.get("qualityProfileId") or profile_id)), [])
+        cfg = await self.seerr.arr_settings("sonarr")
+        info = await self.seerr.media(result.ref) or {}
+        tvdb = (info.get("externalIds") or {}).get("tvdbId") or (info.get("mediaInfo") or {}).get("tvdbId")
+        if not tvdb:
+            raise RequestError(f"{result.display} has no TVDB id, which Sonarr needs. Use Request instead.")
+        anime = kind is Kind.ANIME
+        profile_id = int(cfg.get("activeAnimeProfileId") or cfg["activeProfileId"]) if anime \
+            else int(cfg["activeProfileId"])
+        root = (cfg.get("activeAnimeDirectory") or cfg["activeDirectory"]) if anime else cfg["activeDirectory"]
+        series = await self.sonarr.ensure_series(
+            int(tvdb), profile_id, root, "anime" if anime else (cfg.get("seriesType") or "standard"),
+            bool(cfg.get("enableSeasonFolders", True)))
+        seasons = sorted(int(x["seasonNumber"]) for x in series.get("seasons") or [] if int(x.get("seasonNumber") or 0) > 0)
+        return Target(kind, "sonarr", int(series["id"]), series.get("title") or result.title,
+                      await self.sonarr.profile_name(int(series.get("qualityProfileId") or profile_id)), seasons,
+                      int(tvdb))
+
+    async def versions(self, target: Target, season: int | None = None) -> list[Release]:
+        if target.app == "radarr":
+            return await self.radarr.releases(target.item_id)
+        if season is None:
+            raise RequestError("Pick a season first.")
+        return await self.sonarr.releases(target.item_id, season)
+
+    async def request_version(self, kind: Kind, result: Result, who: Requester, target: Target,
+                              release: Release | None, season: int | None = None) -> dict[str, Any]:
+        """Download the picked version (or, with release=None, let Radarr/Sonarr choose) and
+        record the request like any other film or series, so sync and "it's ready" work."""
+        who = await self.resolve(who)
+        await self._check_not_taken(kind, result)
+        async with self._lock:
+            if target.app == "radarr":
+                await self.radarr.monitor(target.item_id)
+                if release:
+                    await self.radarr.grab(release)
+                else:
+                    await self.radarr.command("MoviesSearch", movieIds=[target.item_id])
+            else:
+                await self.sonarr.monitor(target.item_id)
+                if release:
+                    await self.sonarr.grab(release)
+                    # The other seasons: Sonarr picks those. Not the picked season, so it isn't grabbed twice.
+                    for n in target.seasons:
+                        if n != season:
+                            await self.sonarr.command("SeasonSearch", seriesId=target.item_id, seasonNumber=n)
+                else:
+                    await self.sonarr.command("SeriesSearch", seriesId=target.item_id)
+        details: dict[str, Any] = {"subtitle": result.subtitle, "image": result.image, "via": target.app}
+        if target.tvdb_id:
+            details["tvdbId"] = target.tvdb_id
+        if release:
+            details["release"] = {"title": release.title, "size": release.size, "quality": release.quality,
+                                  "season": season}
+        row, created = await self.db.add_request(
+            kind=kind.value, title=result.title, year=result.year, app=kind.app, app_ref=result.ref,
             requested_by=who.discord_id, requested_by_name=who.name, source=who.source,
             yeti_user_id=who.yeti_user_id, details=details)
         out = dict(row)

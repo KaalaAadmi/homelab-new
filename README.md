@@ -504,11 +504,15 @@ each kind of thing and sends the request there:
 | `/music` | MusicBrainz, through Lidarr. A song request adds the album or single it's on. | Lidarr |
 | `/book` (choose ebook or audiobook) | Chaptarr | Chaptarr |
 | `/comic` | ComicVine, through Mylar3 | Mylar3 |
-| `/manga` | your Suwayomi source | Suwayomi, then new chapters by themselves |
+| `/manga` | every installed English Suwayomi source at once (each result says which) | Suwayomi, then new chapters by themselves |
 | `/downloads`, `/mine` | what's downloading; what you've asked for and how much space it takes | – |
 | `/space`, `/link` (Admin) | disk use per person and what to delete first; tie someone to their Seerr account | – |
 
-You pick a result from a menu and press **Request**. Nothing waits for your approval. When it's
+You pick a result from a menu and press **Request**. Nothing waits for your approval. For films,
+series and anime there's also **Choose size…**: Sherpa asks Radarr/Sonarr for every version your
+quality profile accepts (size caps included) and lists them smallest first, with quality, source and
+seeders; ⭐ marks the one Radarr/Sonarr would pick. Series pick a season first (whole-season packs);
+Sonarr gets the other seasons by itself. Searching the indexers takes up to a minute. When it's
 downloaded, Sherpa posts in #now-available and mentions whoever asked. Sherpa can search, request
 and read; it has no code that deletes anything, so nobody (YETI included) can remove files through it.
 

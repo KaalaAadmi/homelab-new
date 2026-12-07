@@ -46,7 +46,13 @@ class Settings:
     suwayomi_url: str = field(default_factory=lambda: _env("SUWAYOMI_URL", "http://gluetun:4567"))
     suwayomi_user: str = field(default_factory=lambda: _env("SUWAYOMI_USER", "admin"))
     suwayomi_password: str = field(default_factory=lambda: _env("SUWAYOMI_PASSWORD"))
+    # Optional: only these Suwayomi sources (comma-separated, part of each name). Empty: all of them.
     suwayomi_source: str = field(default_factory=lambda: _env("SUWAYOMI_SOURCE"))
+    # Languages of the Suwayomi sources to search (comma-separated codes; "all" = multi-language sources)
+    suwayomi_langs: str = field(default_factory=lambda: _env("SUWAYOMI_LANGS", "en"))
+    manga_max_results: int = field(default_factory=lambda: _int("MANGA_MAX_RESULTS", 20))
+    # Radarr profile for anime films picked with "Choose size" (Seerr has no anime profile for Radarr)
+    radarr_anime_profile: str = field(default_factory=lambda: _env("RADARR_ANIME_PROFILE", "[Anime] Remux-1080p"))
 
     # Files (read-only mount of ~/data/media, for sizes and free space)
     media_dir: str = field(default_factory=lambda: _env("MEDIA_DIR", "/data/media"))

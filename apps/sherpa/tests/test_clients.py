@@ -158,7 +158,8 @@ async def test_suwayomi_login_search_and_queue_chapters():
             return httpx.Response(200, json={"data": {"login": {"accessToken": "T"}}})
         if "sources" in q:
             return httpx.Response(200, json={"data": {"sources": {"nodes": [
-                {"id": "0", "name": "Local"}, {"id": "123", "displayName": "MangaDex (EN)"}]}}})
+                {"id": "0", "name": "Local", "lang": "localsourcelang"},
+                {"id": "123", "displayName": "MangaDex (EN)", "lang": "en"}]}}})
         if "fetchSourceManga" in q:
             return httpx.Response(200, json={"data": {"fetchSourceManga": {"mangas": [
                 {"id": 9, "title": "Berserk", "author": "Miura", "inLibrary": False,
@@ -175,9 +176,128 @@ async def test_suwayomi_login_search_and_queue_chapters():
     respx.post("http://suwayomi/api/graphql").mock(side_effect=gql)
     c = SuwayomiClient("http://suwayomi", "u", "p")
     [r] = await c.search("berserk", Kind.MANGA)
-    assert r.image is None and r.subtitle == "Miura · MangaDex (EN)"
+    assert r.image is None and r.subtitle == "MangaDex (EN) · Miura"
     assert await c.request(r, Requester(1, "A")) == "suwayomi:9"
     assert calls[0][2] is None and all(a == "Bearer T" for _, _, a in calls[1:])
     assert calls[2][1] == {"s": "123", "q": "berserk"}
     assert calls[-1][1] == {"ids": [2, 3]}
+    await c.close()
+
+
+@respx.mock
+async def test_suwayomi_searches_every_english_source_and_merges():
+    searched = []
+
+    def gql(request):
+        body = json.loads(request.content)
+        q = body["query"]
+        if "login" in q:
+            return httpx.Response(200, json={"data": {"login": {"accessToken": "T"}}})
+        if "sources" in q:
+            return httpx.Response(200, json={"data": {"sources": {"nodes": [
+                {"id": "0", "name": "Local", "lang": "localsourcelang"},
+                {"id": "1", "displayName": "MangaDex (EN)", "lang": "en"},
+                {"id": "2", "displayName": "MangaDex (ES)", "lang": "es"},
+                {"id": "3", "displayName": "Weeb Central", "lang": "en"},
+                {"id": "4", "displayName": "Broken Source", "lang": "en"}]}}})
+        if "fetchSourceManga" in q:
+            sid = body["variables"]["s"]
+            searched.append(sid)
+            if sid == "4":
+                return httpx.Response(200, json={"errors": [{"message": "Cloudflare says no"}]})
+            mangas = {"1": [{"id": 10, "title": "Haikyuu!! Fan Colouring"}],
+                      "3": [{"id": 30, "title": "Haikyu!!", "author": "Furudate"},
+                            {"id": 31, "title": "Haikyuu!!", "author": "Furudate"}]}[sid]
+            return httpx.Response(200, json={"data": {"fetchSourceManga": {"mangas": mangas}}})
+        return httpx.Response(200, json={"errors": [{"message": "unexpected"}]})
+
+    respx.post("http://suwayomi/api/graphql").mock(side_effect=gql)
+    c = SuwayomiClient("http://suwayomi", "u", "p", langs="en")
+    results = await c.search("Haikyuu!!", Kind.MANGA)
+    assert sorted(searched) == ["1", "3", "4"]                       # Spanish and Local left out
+    # exact title match first, then titles containing the query, each labelled with its source
+    assert [(r.ref, r.subtitle) for r in results] == [
+        ("31", "Weeb Central · Furudate"), ("10", "MangaDex (EN)"), ("30", "Weeb Central · Furudate")]
+    await c.close()
+
+    c = SuwayomiClient("http://suwayomi", "u", "p", source="weeb", langs="en")
+    searched.clear()
+    await c.search("haikyuu", Kind.MANGA)
+    assert searched == ["3"]                                           # SUWAYOMI_SOURCE narrows it
+    await c.close()
+
+
+@respx.mock
+async def test_suwayomi_no_english_sources_is_plain_message():
+    respx.post("http://suwayomi/api/graphql").mock(side_effect=lambda r: httpx.Response(200, json={"data": (
+        {"login": {"accessToken": "T"}} if "login" in json.loads(r.content)["query"] else
+        {"sources": {"nodes": [{"id": "2", "displayName": "MangaDex (ES)", "lang": "es"}]}})}))
+    c = SuwayomiClient("http://suwayomi", "u", "p", langs="en")
+    with pytest.raises(RequestError, match="no en sources"):
+        await c.search("x", Kind.MANGA)
+    await c.close()
+
+
+RADARR_RELEASES = [
+    {"guid": "g-best", "indexerId": 2, "indexer": "YTS", "title": "Film.2019.1080p.BluRay.x264-GRP", "size": 4_000_000_000,
+     "quality": {"quality": {"name": "Bluray-1080p"}}, "seeders": 120, "languages": [{"name": "English"}],
+     "releaseGroup": "GRP", "customFormatScore": 1800, "rejected": False, "downloadAllowed": True},
+    {"guid": "g-big", "indexerId": 2, "title": "Film.2019.1080p.BluRay.REMUX", "size": 30_000_000_000,
+     "quality": {"quality": {"name": "Remux-1080p"}}, "rejected": True, "rejections": ["size"]},
+    {"guid": "g-small", "indexerId": 3, "indexer": "Nyaa", "title": "Film.2019.1080p.WEB-DL.x265-SMOL",
+     "size": 1_900_000_000, "quality": {"quality": {"name": "WEBDL-1080p"}}, "seeders": 15, "rejected": False},
+]
+
+
+@respx.mock
+async def test_radarr_versions_skip_rejected_and_mark_best():
+    from sherpa.clients import RadarrClient
+    respx.get("http://radarr/api/v3/release", params={"movieId": "7"}).respond(json=RADARR_RELEASES)
+    grab = respx.post("http://radarr/api/v3/release").respond(200, json={})
+    c = RadarrClient("http://radarr", "k")
+    rels = await c.releases(7)
+    assert [r.guid for r in rels] == ["g-best", "g-small"]
+    assert rels[0].best and not rels[1].best and rels[1].codec == "x265" and rels[0].codec == ""
+    assert rels[0].languages == ["English"] and rels[0].score == 1800
+    await c.grab(rels[1])
+    assert json.loads(grab.calls[0].request.content) == {"guid": "g-small", "indexerId": 3}
+    await c.close()
+
+
+@respx.mock
+async def test_radarr_adds_unmonitored_without_search():
+    from sherpa.clients import RadarrClient
+    respx.get("http://radarr/api/v3/movie", params={"tmdbId": "603"}).respond(json=[])
+    respx.get("http://radarr/api/v3/movie/lookup/tmdb").respond(json={"title": "The Matrix", "tmdbId": 603, "id": 0})
+    add = respx.post("http://radarr/api/v3/movie").respond(201, json={"id": 7, "title": "The Matrix"})
+    c = RadarrClient("http://radarr", "k")
+    movie = await c.ensure_movie(603, 4, "/data/media/movies")
+    body = json.loads(add.calls[0].request.content)
+    assert movie["id"] == 7 and "id" not in body
+    assert (body["monitored"], body["addOptions"], body["qualityProfileId"], body["rootFolderPath"]) == (
+        False, {"searchForMovie": False}, 4, "/data/media/movies")
+    await c.close()
+
+
+@respx.mock
+async def test_sonarr_versions_are_whole_seasons_only():
+    from sherpa.clients import SonarrClient
+    respx.get("http://sonarr/api/v3/release").respond(json=[
+        {"guid": "ep", "indexerId": 1, "title": "Show.S01E01", "size": 1, "quality": {"quality": {"name": "WEBDL-1080p"}},
+         "rejected": False, "fullSeason": False},
+        {"guid": "pack", "indexerId": 1, "title": "Show.S01.1080p", "size": 9, "quality": {"quality": {"name": "WEBDL-1080p"}},
+         "rejected": False, "fullSeason": True}])
+    c = SonarrClient("http://sonarr", "k")
+    [r] = await c.releases(5, 1)
+    assert r.guid == "pack" and r.best
+    await c.close()
+
+
+@respx.mock
+async def test_seerr_arr_settings_picks_default_non_4k():
+    respx.get("http://seerr/api/v1/settings/radarr").respond(json=[
+        {"id": 0, "is4k": True, "isDefault": True, "activeProfileId": 9},
+        {"id": 1, "is4k": False, "isDefault": True, "activeProfileId": 4, "activeDirectory": "/data/media/movies"}])
+    c = SeerrClient("http://seerr", "k")
+    assert (await c.arr_settings("radarr"))["activeProfileId"] == 4
     await c.close()

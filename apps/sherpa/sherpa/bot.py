@@ -10,12 +10,13 @@ from discord import app_commands
 from discord.ext import tasks
 
 from .config import Settings
-from .models import Kind, RequestError, Requester, Result
-from .service import Sherpa, human_size
+from .models import Kind, Release, RequestError, Requester, Result
+from .service import Sherpa, Target, human_size
 
 log = logging.getLogger(__name__)
 COLOURS = {Kind.MOVIE: 0xE5A00D, Kind.SERIES: 0x3B82F6, Kind.ANIME: 0xEC4899, Kind.MUSIC: 0x22C55E,
            Kind.BOOK: 0x8B5CF6, Kind.COMIC: 0xEF4444, Kind.MANGA: 0xF97316}
+CHOOSABLE = (Kind.MOVIE, Kind.SERIES, Kind.ANIME)        # kinds with a "Choose size" button
 STATUS_ICON = {"requested": "🕓", "downloading": "⬇️", "available": "✅", "failed": "⚠️", "deleted": "🗑️"}
 
 
@@ -151,6 +152,12 @@ class ResultsView(discord.ui.View):
         self.request_button = discord.ui.Button(label="Request", style=discord.ButtonStyle.success, disabled=True)
         self.request_button.callback = self.on_request
         self.add_item(self.request_button)
+        self.versions_button: discord.ui.Button | None = None
+        if kind in CHOOSABLE:
+            self.versions_button = discord.ui.Button(label="Choose size…", style=discord.ButtonStyle.secondary,
+                                                     disabled=True)
+            self.versions_button.callback = self.on_versions
+            self.add_item(self.versions_button)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
@@ -166,12 +173,27 @@ class ResultsView(discord.ui.View):
             option.default = i == index          # Discord shows the default option in the closed menu
         self.request_button.disabled = self.chosen.in_library
         self.request_button.label = "Already here or requested" if self.chosen.in_library else "Request"
+        if self.versions_button:
+            self.versions_button.disabled = self.chosen.in_library
         return self.chosen
 
     async def on_select(self, interaction: discord.Interaction) -> None:
         self.choose(int(self.select.values[0]))
         await interaction.response.edit_message(embed=result_embed(self.chosen, self.fmt if self.kind is Kind.BOOK
                                                                    else None), view=self)
+
+    async def on_versions(self, interaction: discord.Interaction) -> None:
+        if not self.chosen:
+            return
+        await interaction.response.defer()
+        try:
+            target = await self.bot.sherpa.prepare_versions(self.kind, self.chosen)
+        except RequestError as e:
+            await interaction.followup.send(str(e), ephemeral=True)
+            return
+        self.stop()
+        view = VersionView(self.bot, self.kind, self.chosen, target, self.owner_id)
+        await view.load(interaction, target.seasons[0] if target.seasons else None)
 
     async def on_request(self, interaction: discord.Interaction) -> None:
         if not self.chosen:
@@ -196,6 +218,170 @@ class ResultsView(discord.ui.View):
             ephemeral=False, allowed_mentions=discord.AllowedMentions.none())
 
 
+def pick_versions(releases: list[Release], limit: int = 25) -> list[Release]:
+    """At most `limit` versions for the menu (Discord's maximum is 25), smallest first. With
+    more than that, the app's own pick is kept and the rest are spread evenly from the
+    smallest to the largest, so every size range stays on offer."""
+    by_size = sorted(releases, key=lambda r: r.size)
+    if len(by_size) <= limit:
+        return by_size
+    best = [r for r in by_size if r.best][:1]
+    rest = [r for r in by_size if not r.best]
+    n = limit - len(best)
+    step = (len(rest) - 1) / (n - 1) if n > 1 else 0
+    sample = [rest[round(i * step)] for i in range(n)]
+    return sorted(best + sample, key=lambda r: r.size)
+
+
+def version_label(r: Release) -> str:
+    return clip(" · ".join(x for x in (human_size(r.size), r.quality, r.codec) if x), 100)
+
+
+def version_description(r: Release, app: str) -> str:
+    parts = [r.indexer, f"{r.seeders} seeders" if r.seeders is not None else "", r.group,
+             ", ".join(r.languages[:2]), f"{app}'s pick" if r.best else ""]
+    return clip(" · ".join(x for x in parts if x), 100)
+
+
+class VersionView(discord.ui.View):
+    """Pick exactly which version to download: every release the quality profile accepts,
+    with its size. Series pick a season first (whole-season packs)."""
+
+    def __init__(self, bot: "SherpaBot", kind: Kind, result: Result, target: Target, owner_id: int):
+        super().__init__(timeout=900)
+        self.bot, self.kind, self.result, self.target, self.owner_id = bot, kind, result, target, owner_id
+        self.app = "Radarr" if target.app == "radarr" else "Sonarr"
+        self.season: int | None = None
+        self.releases: list[Release] = []
+        self.chosen: Release | None = None
+        self.season_select: discord.ui.Select | None = None
+        if target.seasons:
+            self.season_select = discord.ui.Select(placeholder="Season…", row=0, options=[
+                discord.SelectOption(label=f"Season {n}", value=str(n)) for n in target.seasons[-25:]])
+            self.season_select.callback = self.on_season
+        self.version_select = discord.ui.Select(placeholder="Pick a version…", row=1,
+                                                options=[discord.SelectOption(label="…", value="-")])
+        self.version_select.callback = self.on_version
+        self.download_button = discord.ui.Button(label="Download this one", style=discord.ButtonStyle.success,
+                                                 disabled=True, row=2)
+        self.download_button.callback = self.on_download
+        self.best_button = discord.ui.Button(label=f"Best match (let {self.app} pick)",
+                                             style=discord.ButtonStyle.secondary, row=2)
+        self.best_button.callback = self.on_best
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await reply(interaction, "Run the command yourself to request something.")
+            return False
+        return True
+
+    def _rebuild(self) -> None:
+        self.clear_items()
+        if self.season_select:
+            for o in self.season_select.options:
+                o.default = o.value == str(self.season)
+            self.add_item(self.season_select)
+        if self.releases:
+            shown = pick_versions(self.releases)
+            self.version_select.options = [
+                discord.SelectOption(label=version_label(r), value=str(i), emoji="⭐" if r.best else None,
+                                     description=version_description(r, self.app) or None,
+                                     default=r is self.chosen)
+                for i, r in enumerate(shown)]
+            self._shown = shown
+            self.add_item(self.version_select)
+            self.add_item(self.download_button)
+        self.download_button.disabled = self.chosen is None
+        self.add_item(self.best_button)
+
+    def embed(self) -> discord.Embed:
+        what = f"season {self.season}" if self.season is not None else "this film"
+        if self.releases:
+            sizes = [r.size for r in self.releases]
+            desc = (f"**{len(self.releases)} version(s)** of {what} pass your **{self.target.profile}** profile, "
+                    f"from {human_size(min(sizes))} to {human_size(max(sizes))}.")
+            if len(self.releases) > 25:
+                desc += " The menu shows 25 of them, spread across that range."
+        else:
+            desc = (f"No version of {what} passes your **{self.target.profile}** profile right now: too big, "
+                    f"not out yet, or not on your indexers. **Best match** lets {self.app} keep looking.")
+        e = discord.Embed(title=clip(self.result.display, 256), description=desc, colour=COLOURS[self.kind])
+        if self.chosen:
+            r = self.chosen
+            e.add_field(name="Picked", value=clip(
+                f"`{r.title}`\n{human_size(r.size)} · {r.quality}" + (f" · {r.codec}" if r.codec else "")
+                + (f" · {r.seeders} seeders" if r.seeders is not None else "")
+                + (f" · {', '.join(r.languages)}" if r.languages else "")
+                + (f"\nFrom {r.indexer}" if r.indexer else "") + (f" · {self.app}'s own pick" if r.best else ""),
+                1024), inline=False)
+        if self.result.image:
+            e.set_thumbnail(url=self.result.image)
+        e.set_footer(text=f"⭐ = what {self.app} would pick by itself. "
+                          + ("Other seasons: Sonarr picks those." if self.target.seasons else ""))
+        return e
+
+    async def load(self, interaction: discord.Interaction, season: int | None) -> None:
+        """Ask Radarr/Sonarr for every version. Its indexer search can take up to a minute."""
+        self.season, self.chosen, self.releases = season, None, []
+        what = f"season {season} of " if season is not None else ""
+        await interaction.edit_original_response(
+            content=f"Asking your indexers for every version of {what}**{self.result.display}**… "
+                    f"this can take up to a minute.", embed=None, view=None)
+        try:
+            self.releases = await self.bot.sherpa.versions(self.target, season)
+        except RequestError as e:
+            await interaction.edit_original_response(content=str(e), embed=None, view=None)
+            return
+        best = next((r for r in self.releases if r.best), None)
+        self.chosen = best
+        self._rebuild()
+        await interaction.edit_original_response(content=None, embed=self.embed(), view=self)
+
+    async def on_season(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer()
+        await self.load(interaction, int(self.season_select.values[0]))
+
+    async def on_version(self, interaction: discord.Interaction) -> None:
+        if self.version_select.values[0] == "-":
+            await interaction.response.defer()
+            return
+        self.chosen = self._shown[int(self.version_select.values[0])]
+        self._rebuild()
+        await interaction.response.edit_message(embed=self.embed(), view=self)
+
+    async def on_download(self, interaction: discord.Interaction) -> None:
+        if self.chosen:
+            await self._finish(interaction, self.chosen)
+
+    async def on_best(self, interaction: discord.Interaction) -> None:
+        await self._finish(interaction, None)
+
+    async def _finish(self, interaction: discord.Interaction, release: Release | None) -> None:
+        await interaction.response.defer()
+        who = Requester(discord_id=interaction.user.id, name=interaction.user.display_name)
+        try:
+            row = await self.bot.sherpa.request_version(self.kind, self.result, who, self.target, release,
+                                                        self.season)
+        except RequestError as e:
+            await interaction.followup.send(str(e), ephemeral=True)
+            return
+        self.stop()
+        for item in self.children:
+            item.disabled = True
+        await interaction.edit_original_response(view=self)
+        if release:
+            how = f"the {human_size(release.size)} {release.quality}" + (f" {release.codec}" if release.codec else "") \
+                  + " version" + (f" of season {self.season} (Sonarr picks the other seasons)"
+                                  if self.season is not None else "")
+        else:
+            how = f"whichever version {self.app} picks"
+        note = " It was already on the list." if row.get("already_tracked") else ""
+        await interaction.followup.send(
+            f"**{interaction.user.display_name}** requested **{self.result.display}** "
+            f"({self.kind.label.lower()}), {how}. I'll post in the ready channel when it's there.{note}",
+            ephemeral=False, allowed_mentions=discord.AllowedMentions.none())
+
+
 def register_commands(bot: SherpaBot) -> None:
     tree = bot.tree
 
@@ -213,7 +399,9 @@ def register_commands(bot: SherpaBot) -> None:
             return
         view = ResultsView(bot, kind, results, interaction.user.id, fmt)
         view.choose(0)
-        await reply(interaction, f"{len(results)} result(s). The first is selected; pick another from the menu if it isn't the one, then press Request.",
+        how = ("press **Request** to get the best version, or **Choose size…** to pick the file yourself"
+               if kind in CHOOSABLE else "then press Request")
+        await reply(interaction, f"{len(results)} result(s). The first is selected; pick another from the menu if it isn't the one, {how}.",
                     embed=result_embed(results[0], fmt if kind is Kind.BOOK else None), view=view)
 
     def media_command(kind: Kind, name: str, description: str):

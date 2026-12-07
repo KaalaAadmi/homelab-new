@@ -118,3 +118,65 @@ async def test_search_marks_tracked_items(sherpa):
     assert [r.in_library for r in rs] == [True, False]
     with pytest.raises(RequestError):
         await sherpa.search(Kind.MOVIE, " a ")
+
+
+@respx.mock
+async def test_choose_version_for_a_film(sherpa):
+    import json as _json
+    respx.get("http://seerr/api/v1/settings/radarr").respond(json=[
+        {"is4k": False, "isDefault": True, "activeProfileId": 4, "activeDirectory": "/data/media/movies",
+         "minimumAvailability": "released"}])
+    respx.get("http://radarr/api/v3/movie").respond(json=[])
+    respx.get("http://radarr/api/v3/movie/lookup/tmdb").respond(json={"title": "The Matrix", "tmdbId": 603})
+    respx.post("http://radarr/api/v3/movie").respond(201, json={"id": 7, "title": "The Matrix", "qualityProfileId": 4})
+    respx.get("http://radarr/api/v3/qualityprofile/4").respond(json={"id": 4, "name": "HD Bluray + WEB"})
+    respx.get("http://radarr/api/v3/release").respond(json=[
+        {"guid": "a", "indexerId": 1, "title": "Matrix.1080p", "size": 5, "quality": {"quality": {"name": "Bluray-1080p"}}},
+        {"guid": "b", "indexerId": 1, "title": "Matrix.720p", "size": 2, "quality": {"quality": {"name": "Bluray-720p"}}}])
+    monitor = respx.put("http://radarr/api/v3/movie/editor").respond(202, json={})
+    grab = respx.post("http://radarr/api/v3/release").respond(200, json={})
+
+    target = await sherpa.prepare_versions(Kind.MOVIE, movie())
+    assert (target.app, target.item_id, target.profile, target.seasons) == ("radarr", 7, "HD Bluray + WEB", [])
+    rels = await sherpa.versions(target)
+    row = await sherpa.request_version(Kind.MOVIE, movie(), Requester(222, "Sam"), target, rels[1])
+    assert _json.loads(monitor.calls[0].request.content) == {"movieIds": [7], "monitored": True}
+    assert _json.loads(grab.calls[0].request.content) == {"guid": "b", "indexerId": 1}
+    # tracked exactly like a Seerr request, so sync and "it's ready" keep working
+    assert (row["app"], row["app_ref"], row["requested_by_name"]) == ("seerr", "movie:603", "Sam")
+    assert row["details"]["release"]["size"] == 2
+    with pytest.raises(RequestError, match="already requested by Sam"):
+        await sherpa.prepare_versions(Kind.MOVIE, movie())
+
+
+@respx.mock
+async def test_choose_version_for_an_anime_season(sherpa):
+    import json as _json
+    respx.get("http://seerr/api/v1/settings/sonarr").respond(json=[
+        {"is4k": False, "isDefault": True, "activeProfileId": 6, "activeDirectory": "/data/media/tv",
+         "activeAnimeProfileId": 8, "activeAnimeDirectory": "/data/media/anime", "enableSeasonFolders": True}])
+    respx.get("http://seerr/api/v1/tv/1429").respond(json={"externalIds": {"tvdbId": 267440}})
+    respx.get("http://sonarr/api/v3/series").respond(json=[])
+    respx.get("http://sonarr/api/v3/series/lookup").respond(json=[{"title": "Attack on Titan", "tvdbId": 267440}])
+    add = respx.post("http://sonarr/api/v3/series").respond(201, json={
+        "id": 5, "title": "Attack on Titan", "qualityProfileId": 8,
+        "seasons": [{"seasonNumber": 0}, {"seasonNumber": 1}, {"seasonNumber": 2}, {"seasonNumber": 3}]})
+    respx.get("http://sonarr/api/v3/qualityprofile/8").respond(json={"id": 8, "name": "[Anime] Remux-1080p"})
+    respx.get("http://sonarr/api/v3/release").respond(json=[
+        {"guid": "p2", "indexerId": 1, "title": "AoT.S02.1080p", "size": 9, "fullSeason": True,
+         "quality": {"quality": {"name": "Bluray-1080p"}}}])
+    respx.post("http://sonarr/api/v3/seasonpass").respond(202, json={})
+    respx.post("http://sonarr/api/v3/release").respond(200, json={})
+    cmd = respx.post("http://sonarr/api/v3/command").respond(201, json={})
+
+    aot = Result(kind=Kind.ANIME, ref="tv:1429", title="Attack on Titan", year=2013)
+    target = await sherpa.prepare_versions(Kind.ANIME, aot)
+    body = _json.loads(add.calls[0].request.content)
+    assert (body["qualityProfileId"], body["rootFolderPath"], body["seriesType"], body["monitored"]) == (
+        8, "/data/media/anime", "anime", False)
+    assert target.seasons == [1, 2, 3] and target.profile == "[Anime] Remux-1080p"
+    [pack] = await sherpa.versions(target, 2)
+    row = await sherpa.request_version(Kind.ANIME, aot, Requester(222, "Sam"), target, pack, season=2)
+    searched = [_json.loads(c.request.content)["seasonNumber"] for c in cmd.calls]
+    assert searched == [1, 3]                                   # the picked season isn't searched again
+    assert row["details"]["tvdbId"] == 267440 and row["kind"] == "anime"

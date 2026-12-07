@@ -6,6 +6,7 @@ anything from the library.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from typing import Any
@@ -13,11 +14,14 @@ from urllib.parse import quote
 
 import httpx
 
-from .models import Kind, RequestError, Requester, Result, Status
+from .models import Kind, Release, RequestError, Requester, Result, Status
 
 log = logging.getLogger(__name__)
 TMDB_IMG = "https://image.tmdb.org/t/p/w500"
 TIMEOUT = httpx.Timeout(20.0, connect=5.0)
+# Asking Radarr/Sonarr for releases makes them search every indexer: that can take a while.
+RELEASE_TIMEOUT = httpx.Timeout(150.0, connect=5.0)
+SOURCE_TIMEOUT = 20.0        # seconds to wait for each Suwayomi source when searching all of them
 
 
 def _year(date: str | None) -> int | None:
@@ -153,6 +157,16 @@ class SeerrClient(_Http):
         data = await self._call("GET", "/api/v1/user", params={"take": 100}) or {}
         return data.get("results", [])
 
+    async def arr_settings(self, service: str) -> dict:
+        """Seerr's default (non-4K) Radarr or Sonarr server: its profile, folder and options.
+        "Choose size" adds things the same way Seerr would."""
+        servers = await self._call("GET", f"/api/v1/settings/{service}") or []
+        normal = [x for x in servers if not x.get("is4k")]
+        pick = next((x for x in normal if x.get("isDefault")), normal[0] if normal else None)
+        if not pick:
+            raise RequestError(f"Seerr has no {service.capitalize()} server set up.")
+        return pick
+
 
 # --------------------------------------------------------------------------- *arr base
 class _Arr(_Http):
@@ -172,9 +186,69 @@ class _Arr(_Http):
                         "eta": q.get("timeleft") or "", "state": q.get("trackedDownloadState") or q.get("status")})
         return out
 
+    async def profile_id(self, name: str) -> int | None:
+        for p in await self._call("GET", f"{self.api}/qualityprofile") or []:
+            if p.get("name", "").lower() == name.lower():
+                return int(p["id"])
+        return None
+
+    async def profile_name(self, profile_id: int) -> str:
+        p = await self._call("GET", f"{self.api}/qualityprofile/{profile_id}") or {}
+        return p.get("name") or f"profile {profile_id}"
+
+    async def _releases(self, params: dict[str, Any]) -> list[Release]:
+        """Every release the indexers have for it, minus the ones the quality profile rejects
+        (wrong quality, over the size cap, blocked format...). Radarr and Sonarr return them
+        best first, so the first one is what they would grab by themselves."""
+        data = await self._call("GET", f"{self.api}/release", params=params, timeout=RELEASE_TIMEOUT) or []
+        out: list[Release] = []
+        for r in data:
+            if r.get("rejected") or not r.get("downloadAllowed", True) or not r.get("guid"):
+                continue
+            q = ((r.get("quality") or {}).get("quality") or {}).get("name") or "?"
+            out.append(Release(
+                guid=r["guid"], indexer_id=int(r.get("indexerId") or 0), title=r.get("title") or "",
+                size=int(r.get("size") or 0), quality=q, indexer=r.get("indexer") or "",
+                seeders=r.get("seeders"), languages=[x["name"] for x in r.get("languages") or [] if x.get("name")],
+                group=r.get("releaseGroup") or "", score=int(r.get("customFormatScore") or 0),
+                full_season=bool(r.get("fullSeason"))))
+        if out:
+            out[0].best = True
+        return out
+
+    async def grab(self, release: Release) -> None:
+        await self._call("POST", f"{self.api}/release", json={"guid": release.guid, "indexerId": release.indexer_id},
+                         timeout=RELEASE_TIMEOUT)
+
+    async def command(self, name: str, **body: Any) -> None:
+        await self._call("POST", f"{self.api}/command", json={"name": name, **body})
+
 
 class RadarrClient(_Arr):
     name = "Radarr"
+
+    async def ensure_movie(self, tmdb_id: int, profile_id: int, root: str, minimum_availability: str = "released") -> dict:
+        """The film in Radarr, added if it isn't there yet. Added unmonitored and without a
+        search, so nothing downloads until a version is picked."""
+        found = await self._call("GET", f"{self.api}/movie", params={"tmdbId": tmdb_id})
+        if found:
+            return found[0]
+        look = await self._call("GET", f"{self.api}/movie/lookup/tmdb", params={"tmdbId": tmdb_id})
+        if not look:
+            raise RequestError("Radarr couldn't find that film.")
+        body = dict(look, qualityProfileId=profile_id, rootFolderPath=root, monitored=False,
+                    minimumAvailability=minimum_availability or "released", addOptions={"searchForMovie": False})
+        body.pop("id", None)
+        added = await self._call("POST", f"{self.api}/movie", json=body) or {}
+        if not added.get("id"):
+            raise RequestError("Radarr didn't add the film.")
+        return added
+
+    async def releases(self, movie_id: int) -> list[Release]:
+        return await self._releases({"movieId": movie_id})
+
+    async def monitor(self, movie_id: int) -> None:
+        await self._call("PUT", f"{self.api}/movie/editor", json={"movieIds": [movie_id], "monitored": True})
 
     async def size_for_tmdb(self, tmdb_id: int) -> int | None:
         movies = await self._call("GET", f"{self.api}/movie", params={"tmdbId": tmdb_id})
@@ -185,6 +259,36 @@ class RadarrClient(_Arr):
 
 class SonarrClient(_Arr):
     name = "Sonarr"
+
+    async def ensure_series(self, tvdb_id: int, profile_id: int, root: str, series_type: str = "standard",
+                            season_folder: bool = True) -> dict:
+        """The series in Sonarr, added if it isn't there yet: unmonitored, no search."""
+        found = await self._call("GET", f"{self.api}/series", params={"tvdbId": tvdb_id})
+        if found:
+            return found[0]
+        look = await self._call("GET", f"{self.api}/series/lookup", params={"term": f"tvdb:{tvdb_id}"}) or []
+        if not look:
+            raise RequestError("Sonarr couldn't find that series.")
+        body = dict(look[0], qualityProfileId=profile_id, rootFolderPath=root, seriesType=series_type or "standard",
+                    seasonFolder=season_folder, monitored=False,
+                    addOptions={"monitor": "none", "searchForMissingEpisodes": False,
+                                "searchForCutoffUnmetEpisodes": False})
+        body.pop("id", None)
+        added = await self._call("POST", f"{self.api}/series", json=body) or {}
+        if not added.get("id"):
+            raise RequestError("Sonarr didn't add the series.")
+        return added
+
+    async def releases(self, series_id: int, season: int) -> list[Release]:
+        """Whole-season packs only: a single episode isn't what a season pick means."""
+        rels = [r for r in await self._releases({"seriesId": series_id, "seasonNumber": season}) if r.full_season]
+        for i, r in enumerate(rels):
+            r.best = i == 0
+        return rels
+
+    async def monitor(self, series_id: int) -> None:
+        await self._call("POST", f"{self.api}/seasonpass",
+                         json={"series": [{"id": series_id, "monitored": True}], "monitoringOptions": {"monitor": "all"}})
 
     async def size_for_tvdb(self, tvdb_id: int) -> int | None:
         series = await self._call("GET", f"{self.api}/series", params={"tvdbId": tvdb_id})
@@ -357,16 +461,26 @@ class MylarClient(_Http):
 
 
 # --------------------------------------------------------------------------- Suwayomi
+def _source_name(node: dict) -> str:
+    return node.get("displayName") or node.get("name") or str(node.get("id"))
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", s.lower())
+
+
 class SuwayomiClient(_Http):
     """Manga. Adds the series to Suwayomi's library and queues its chapters; new chapters
     then download by themselves (Suwayomi setting: download new chapters)."""
     name = "Suwayomi"
 
-    def __init__(self, url: str, user: str, password: str, source: str = "", **kw):
+    def __init__(self, url: str, user: str, password: str, source: str = "", langs: str = "en",
+                 per_source: int = 6, **kw):
         super().__init__(url, **kw)
         self.user, self.password, self.source_pref = user, password, source
+        self.langs = {x.strip().lower() for x in (langs or "").split(",") if x.strip()}
+        self.per_source = per_source
         self._token: str | None = None
-        self._source_id: str | None = None
 
     async def _login(self) -> None:
         q = "mutation($u:String!,$p:String!){login(input:{username:$u,password:$p}){accessToken}}"
@@ -395,31 +509,60 @@ class SuwayomiClient(_Http):
             raise RequestError(f"Suwayomi: {msg}")
         return (r or {}).get("data") or {}
 
-    async def source_id(self) -> str:
-        if self._source_id:
-            return self._source_id
+    async def sources(self) -> list[dict]:
+        """Installed sources in the chosen languages (SUWAYOMI_LANGS), narrowed to
+        SUWAYOMI_SOURCE if that's set. The built-in "Local source" is left out."""
         data = await self.gql("{sources{nodes{id name displayName lang}}}")
         nodes = [n for n in data.get("sources", {}).get("nodes", []) if str(n.get("id")) != "0"]
         if not nodes:
-            raise RequestError("Suwayomi has no sources installed yet. Add an extension in Suwayomi first.")
-        pref = self.source_pref.lower()
-        pick = next((n for n in nodes if pref and pref in (n.get("displayName") or n.get("name") or "").lower()), nodes[0])
-        self._source_id = str(pick["id"])
-        return self._source_id
+            raise RequestError("Suwayomi has no sources installed yet. Add an extension in Suwayomi first "
+                               "(Browse → Extensions).")
+        if self.langs:
+            nodes = [n for n in nodes if (n.get("lang") or "").lower() in self.langs]
+            if not nodes:
+                raise RequestError(f"Suwayomi has no {'/'.join(sorted(self.langs))} sources. Install one "
+                                   "(Browse → Extensions) or change SUWAYOMI_LANGS.")
+        prefs = [p.strip().lower() for p in self.source_pref.split(",") if p.strip()]
+        if prefs:
+            nodes = [n for n in nodes if any(p in _source_name(n).lower() for p in prefs)]
+            if not nodes:
+                raise RequestError("None of the Suwayomi sources match SUWAYOMI_SOURCE.")
+        return nodes
 
-    async def search(self, query: str, kind: Kind, limit: int = 10) -> list[Result]:
+    async def search(self, query: str, kind: Kind, limit: int = 20) -> list[Result]:
+        """Search every source at once and merge: exact title matches first, then each
+        source's own order. Each result says which source it's from. A source that errors
+        or is slow is skipped, not fatal."""
+        nodes = await self.sources()            # also logs in, before the parallel calls
         q = ("mutation($s:LongString!,$q:String){fetchSourceManga(input:{source:$s,type:SEARCH,page:1,query:$q})"
-             "{mangas{id title author description genre inLibrary thumbnailUrl source{displayName}}}}")
-        data = await self.gql(q, {"s": await self.source_id(), "q": query})
+             "{mangas{id title author description genre inLibrary thumbnailUrl}}}")
+
+        async def one(node: dict) -> list[dict]:
+            try:
+                data = await asyncio.wait_for(self.gql(q, {"s": str(node["id"]), "q": query}), SOURCE_TIMEOUT)
+            except (RequestError, asyncio.TimeoutError) as e:
+                log.info("Suwayomi source %s skipped: %s", _source_name(node), e or "timed out")
+                return []
+            return (data.get("fetchSourceManga") or {}).get("mangas", [])[: self.per_source]
+
+        per_source = await asyncio.gather(*(one(n) for n in nodes))
+        want = _norm(query)
+        ranked = []
+        for si, (node, mangas) in enumerate(zip(nodes, per_source)):
+            for pos, m in enumerate(mangas):
+                t = _norm(m.get("title") or "")
+                rank = 0 if t == want else (1 if want and want in t else 2)
+                ranked.append(((rank, pos, si), node, m))
+        ranked.sort(key=lambda x: x[0])
         out = []
-        for m in (data.get("fetchSourceManga") or {}).get("mangas", [])[:limit]:
+        for _, node, m in ranked[:limit]:
             thumb = m.get("thumbnailUrl") or ""
             out.append(Result(
                 kind=Kind.MANGA, ref=str(m["id"]), title=m.get("title") or "?",
-                subtitle=" · ".join(x for x in (m.get("author"), (m.get("source") or {}).get("displayName")) if x),
+                subtitle=" · ".join(x for x in (_source_name(node), m.get("author")) if x),
                 overview=(m.get("description") or "")[:600],
                 image=thumb if thumb.startswith("http") else None,     # Suwayomi's own image URLs need a login
-                in_library=bool(m.get("inLibrary")), raw=m))
+                in_library=bool(m.get("inLibrary")), raw=dict(m, source=_source_name(node))))
         return out
 
     async def request(self, result: Result, who: Requester) -> str:

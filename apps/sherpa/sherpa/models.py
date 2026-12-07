@@ -1,6 +1,7 @@
 """Shared types."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -63,6 +64,33 @@ class Requester:
     seerr_user_id: int | None = None
     source: str = "discord"       # discord, seerr, yeti
     yeti_user_id: str | None = None  # the person in YETI, when the request came through YETI
+
+
+@dataclass
+class Release:
+    """One downloadable version of a film or a whole season, as Radarr or Sonarr see it.
+    Only versions the quality profile accepts (size caps included) are ever shown."""
+    guid: str
+    indexer_id: int
+    title: str
+    size: int
+    quality: str
+    indexer: str = ""
+    seeders: int | None = None
+    languages: list[str] = field(default_factory=list)
+    group: str = ""
+    score: int = 0
+    full_season: bool = False
+    best: bool = False            # the one Radarr/Sonarr would pick by itself
+
+    @property
+    def codec(self) -> str:
+        t = self.title.lower()
+        if re.search(r"x\.?265|h\.?265|hevc", t):
+            return "x265"
+        if "av1" in t:
+            return "AV1"
+        return ""
 
 
 class RequestError(Exception):
