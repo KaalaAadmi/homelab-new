@@ -319,7 +319,8 @@ services:
 
   recyclarr:
     # Copies the TRaSH Guides quality profiles (normal and anime) into Sonarr and Radarr once a day.
-    # Pinned to v8: v9 changed how it runs. Settings: recyclarr.yml.
+    # Pinned to v8: v9 changed how it runs. Settings: recyclarr/recyclarr.yml.
+    # The folder is mounted (not the file), so a git pull is picked up on the next sync, no restart needed.
     image: ghcr.io/recyclarr/recyclarr:8
     container_name: recyclarr
     user: ${PUID:-1000}:${PGID:-1000}
@@ -330,7 +331,7 @@ services:
       RADARR_API_KEY: ${RADARR_API_KEY:-}
     volumes:
       - ${APPDATA:-${HOME}/volumes}/recyclarr:/config:Z
-      - ./recyclarr.yml:/config/recyclarr.yml:ro,z
+      - ./recyclarr:/config/configs:ro,z      # Recyclarr reads every .yml in /config/configs
     networks:
       - media
     restart: unless-stopped
@@ -447,7 +448,7 @@ services:
       LIDARR_API_KEY: ${LIDARR_API_KEY:-}
       CHAPTARR_API_KEY: ${CHAPTARR_API_KEY:-}
     volumes:
-      - ./arr-readonly.conf.template:/etc/nginx/templates/default.conf.template:ro,z
+      - ./arr-readonly:/etc/nginx/templates:ro,z     # folder mount: after a pull, a restart picks up changes
     read_only: true
     tmpfs:
       - /var/cache/nginx

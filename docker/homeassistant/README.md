@@ -18,7 +18,7 @@ is in Dublin (the Zigbee dongle and the devices have to be in the same house).
 docker/homeassistant/
   compose.yaml          the services above, plus the dashboard mounts
   configuration.yaml    lines to merge into Home Assistant's real configuration.yaml
-  mosquitto.conf        MQTT broker settings
+  mosquitto/            MQTT broker settings (mosquitto.conf)
   .env.example          copy to .env: MQTT login, ESPHome login, Zigbee dongle path
   config/               the Homelab dashboard (below)
 ```

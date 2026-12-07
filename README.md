@@ -263,7 +263,7 @@ and read the release notes.
    and put it in `OMNIROUTE_API_KEY` in `.env`, then `docker compose up -d` again.
 4. **LiteLLM** (`https://litellm.<HOME_DOMAIN>/ui`, sign in with the master key): create one virtual
    key per caller with its own budget: `yeti-core`, `yeti-coding`, `shotlisted`, `suggestarr`.
-   The model roles are in `litellm.yaml`; `yeti-private` and `yeti-embed` never fall back to the cloud.
+   The model roles are in `litellm/config.yaml`; `yeti-private` and `yeti-embed` never fall back to the cloud.
 5. Test it:
    ```bash
    curl -s http://localhost:4000/v1/chat/completions -H "Authorization: Bearer <a virtual key>" \
@@ -451,7 +451,7 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
     docker exec recyclarr recyclarr sync --preview   # shows what it would change
     docker exec recyclarr recyclarr sync             # does it now (then daily on its own)
     ```
-    It creates the profiles listed in `docker/media/recyclarr.yml`; choose them per show and film.
+    It creates the profiles listed in `docker/media/recyclarr/recyclarr.yml`; choose them per show and film.
 15. **Jellyfin anime library.** Dashboard → Libraries → Add: type **Shows**, name Anime,
     folder `/data/media/anime`. Keep your TV library on `/data/media/tv` only, so anime
     isn't listed twice.
