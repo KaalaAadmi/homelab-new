@@ -57,6 +57,7 @@ Every web UI is also at `https://<name>.<HOME_DOMAIN>` through Caddy (see "Local
 | `media` (books) | Chaptarr (ebooks + audiobooks), Audiobookshelf (audiobooks, ebooks), Kavita (comics, manga) | 8789, 13378, 5001 | chaptarr, audiobooks, comics |
 | `media` (manga) | Suwayomi (downloads manga, behind the VPN), Komf (series details for Kavita) | 4567, 8086 | manga, komf |
 | `media` (profiles) | Recyclarr (TRaSH Guides quality profiles for Sonarr and Radarr, daily) | – | – |
+| `media` (queue) | Cleanuparr (replaces stalled or crawling downloads with another release) | 11011 | cleanuparr |
 | `media` (discovery) | SuggestArr, Boxarr, Blockbusterr | 5000, 8888, 9091 | suggestarr, boxarr, blockbusterr |
 | `media` (extras) | Tdarr (re-encode), Jellydash (Jellyfin stats), arr-readonly (YETI's download status) | 8265, 8094, – | tdarr, jellydash |
 | `sherpa` | Sherpa: the Discord bot for media requests (all seven kinds), and YETI's way to request | 8320 (YETI's API, Tailscale only) | – |
@@ -472,6 +473,17 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
     in `.env` and `docker compose up -d`. YETI reads `http://arr-readonly:8080/radarr/queue` (and
     `/sonarr/queue`, `/lidarr/queue`, `/chaptarr/queue`). Anything other than a GET to those paths is
     refused, so YETI can see what's downloading but can't add, delete or change anything.
+22. **Cleanuparr** (`https://cleanuparr.<HOME_DOMAIN>`, port 11011). Create the login, then:
+    - **Download Clients → Add → Deluge**: host `http://gluetun:8112` (the web UI, not the daemon port)
+      and Deluge's web password.
+    - **Arrs**: Radarr `http://radarr:7878`, Sonarr `http://sonarr:8989`, Lidarr `http://lidarr:8686`,
+      Chaptarr `http://chaptarr:8789`, each with its API key.
+    - **Queue Cleaner**: turn on **Stalled** (3 strikes, so a download gets about 15–30 minutes with no seeds
+      or progress), **Slow** (e.g. under 100 KB/s for 3 checks; ignore anything above 10 GB so big season
+      packs aren't punished), and **Failed import**. Tick **Blocklist** and **Search after removal**.
+    - Leave **Download Cleaner** off: Deluge's own stop-seeding rule and the apps' "Remove Completed" do that.
+    A removed download only drops that one release; the film or series stays requested and the app
+    grabs another version.
 
 Check the VPN: `docker exec gluetun wget -qO- https://ipinfo.io` should show the VPN country, not your home IP.
 

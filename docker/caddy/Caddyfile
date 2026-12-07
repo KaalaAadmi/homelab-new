@@ -101,6 +101,10 @@
 	handle @suggestarr {
 		import protected_container suggestarr:5000
 	}
+	@cleanuparr host cleanuparr.{$HOME_DOMAIN}
+	handle @cleanuparr {
+		import protected_container cleanuparr:11011
+	}
 	@boxarr host boxarr.{$HOME_DOMAIN}
 	handle @boxarr {
 		import protected_container boxarr:8888

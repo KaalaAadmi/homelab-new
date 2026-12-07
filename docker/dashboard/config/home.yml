@@ -348,6 +348,10 @@
                 url: https://suggestarr.${HOME_DOMAIN}
                 check-url: http://suggestarr:5000
                 icon: di:suggestarr
+              - title: Cleanuparr
+                url: https://cleanuparr.${HOME_DOMAIN}
+                check-url: http://cleanuparr:11011
+                icon: di:cleanuparr
               - title: Boxarr
                 url: https://boxarr.${HOME_DOMAIN}
                 check-url: http://boxarr:8888

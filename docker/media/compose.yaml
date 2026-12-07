@@ -56,6 +56,10 @@ services:
       SERVER_COUNTRIES: ${VPN_COUNTRIES:-Switzerland,Netherlands}
       FIREWALL_OUTBOUND_SUBNETS: 172.30.0.0/24
       UPDATER_PERIOD: 24h
+      # Gluetun's DNS blocks "malicious" domains by default, and its lists include many public
+      # torrent trackers ("Error: Host not found (authoritative)" in Deluge). Only Deluge, Prowlarr,
+      # FlareSolverr and Suwayomi use this DNS; the rest of the house still goes through AdGuard.
+      BLOCK_MALICIOUS: "off"
     # The image's own check gives up after ~25 s, but the first server sometimes times out
     # (60 s) before the next one connects. A longer start period lets Deluge, Prowlarr,
     # Suwayomi and FlareSolverr wait instead of failing on the first try.
@@ -349,6 +353,25 @@ services:
     networks:
       - media           # Jellyfin http://jellyfin:8096, Seerr http://seerr:5055
       - homelab         # LiteLLM http://litellm:4000/v1 (its own "suggestarr" key)
+    restart: unless-stopped
+
+  cleanuparr:
+    # Watches the Radarr/Sonarr/Lidarr/Chaptarr queues and Deluge. A download that stalls (no seeds,
+    # no progress) or crawls gets strikes; after enough strikes it's removed, its release is
+    # blocklisted and the app searches for another one. The film/series request itself stays.
+    image: ghcr.io/cleanuparr/cleanuparr:latest
+    container_name: cleanuparr
+    environment:
+      <<: *lsio-env
+      PORT: 11011
+    volumes:
+      - ${APPDATA:-${HOME}/volumes}/cleanuparr:/config:Z
+    # No published port: only reachable through https://cleanuparr.<HOME_DOMAIN> (Authentik login).
+    networks:
+      - media           # Radarr, Sonarr, Lidarr, Chaptarr by name; Deluge's web UI at http://gluetun:8112
+      - homelab
+    depends_on:
+      - gluetun
     restart: unless-stopped
 
   boxarr:
