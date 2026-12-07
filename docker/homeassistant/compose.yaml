@@ -41,6 +41,16 @@ services:
       - ${DATA:-${HOME}/data}/media/music:/media/music:ro,z
     restart: unless-stopped
 
+  # YouTube Music needs a "PO token" for every song it plays. Music Assistant asks this server
+  # for one at its default address, http://127.0.0.1:4416 (it runs on the host network).
+  # If Music Assistant's log reports a version mismatch, pin the tag to the version it asks for.
+  yt-po-token:
+    image: brainicism/bgutil-ytdlp-pot-provider:latest
+    container_name: yt-po-token
+    ports:
+      - 127.0.0.1:4416:4416            # only Music Assistant on this box needs it
+    restart: unless-stopped
+
   # ESPHome builder: compiles and flashes the Voice PE firmware, including the custom
   # "Hey Yeti" wake word. Web page on port 6052, behind an Authentik login through Caddy.
   esphome:

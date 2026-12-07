@@ -392,8 +392,13 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
 1. **Deluge** (port 8112, default password `deluge`: change it).
    Preferences → Downloads: download to `/data/torrents`. Plugins → enable **Label**.
    Preferences → Queue → Seeding: set a share ratio (for example 1.0), tick **Share Ratio Reached**
-   and choose **Remove**, so finished torrents stop seeding by themselves. (On a private tracker,
-   follow its own ratio rules instead, or you can get banned.)
+   and choose **Pause**, so finished torrents stop seeding by themselves. Pause, not Remove: Deluge's
+   Remove keeps the files, so nothing would ever delete them. A paused torrent is deleted with its files
+   by the app's **Remove Completed** or by Cleanuparr's Download Cleaner (step 22); the library copy is a
+   hardlink and stays. (On a private tracker, follow its own ratio rules instead, or you can get banned.)
+   Preferences → Bandwidth: set **Maximum Download Speed** to about 80% of your line and **Maximum Upload
+   Speed** to about 50% of your upload. A saturated line makes everything else on the box slow (Discord
+   gives up on Sherpa's commands after 3 seconds, Seerr's film searches time out).
 2. **Prowlarr** (port 9696). Add indexers. Settings → Apps: add Radarr, Sonarr, Lidarr
    and Mylar with the addresses above, and Prowlarr server `http://gluetun:9696` in each.
    Indexer proxy FlareSolverr (only if an indexer needs it): `http://localhost:8191`.
@@ -495,7 +500,18 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
       **Both** + **All** + **0–100** covers every torrent, so the "Coverage Gaps" warnings go away. Click
       **Create** on each rule, then **Save Settings** at the bottom. If good-but-slowish releases keep being
       swapped out, lower Min Speed to 50 KB/s or raise the strikes.
-    - Leave **Download Cleaner** off: Deluge's own stop-seeding rule and the apps' "Remove Completed" do that.
+    - **Download Cleaner** (deletes finished torrents and their files; the library copies are hardlinks and stay):
+      General **Enabled**, every **1 Hours**. Under **Deluge → Seeding Rules → Add Seeding Rule**: name
+      `Finished`, Privacy Type **Public**, Categories = the Deluge labels exactly as Deluge shows them
+      (`radarr`, `sonarr`, `lidarr`, `chaptarr`, `mylar`), Tracker Patterns empty, Max Ratio **1**,
+      Max Seed Time **24** hours, Min Seeders **0**, Action **Delete**, **Delete Source Files** on.
+      It removes a torrent once it has reached ratio 1, or after 24 hours whatever the ratio.
+      Turn **Unlinked Downloads**, **Dead Torrents** and **Orphaned Files** off: they read the download
+      folder, which Cleanuparr doesn't mount, and the Queue Cleaner already handles dead downloads.
+    - **Blacklist Sync**: off. It only works with qBittorrent.
+    - **Seeker**: keep **Search Enabled** and **Enable Replacement Search** on (that is the "search again
+      after removing" part). Turn **Proactive Search** off: the apps already look for missing items
+      themselves, and upgrade searches would swap small files for bigger ones and load the indexers.
 
     Cleanuparr removes the download, blocklists that release in the app and asks the app to search again, so the
     film or series stays requested and another version is grabbed.
@@ -512,12 +528,23 @@ Gluetun is. `docker compose up -d` and `docker compose restart gluetun` do that 
 ## Music Assistant, ESPHome and Open WebUI
 
 - **Music Assistant** (`https://music.<HOME_DOMAIN>`, port 8095, in the `homeassistant` stack). Create your
-  login on first visit. Add the **Filesystem (local disk)** music provider with the path `/media/music`
+  login within 15 minutes of it starting (otherwise `docker compose restart music-assistant` and try again). Add the **Filesystem (local disk)** music provider with the path `/media/music`
   (Lidarr's folder, read-only), and any streaming service you use. In Home Assistant add the
   **Music Assistant** integration (server `http://localhost:8095`): Home Assistant's speakers, including the
   Voice PE with the Acton III on its jack, then show up as players, and YETI can play music through Home
   Assistant. Speakers fetch the audio from port 8097, which is why ufw allows it from the home network.
   On your phone, listen to the same library through Jellyfin (Finamp on iPhone and Android).
+  - **Connecting Home Assistant**: Home Assistant sends you to Music Assistant's login page at the address it
+    found, e.g. `http://192.168.x.x:8095/login?return_url=…`, which a browser can't open (port 8095 is only
+    reachable through Caddy). In the address bar, replace everything before `/login` with
+    `https://music.<HOME_DOMAIN>`, keep the rest, and log in. If my.home-assistant.io asks for your
+    Home Assistant address, give it `https://ha.<HOME_DOMAIN>`.
+  - **YouTube Music** needs a **YouTube Music Premium** account (free accounts aren't supported) and the
+    `yt-po-token` container, which starts with the stack. Add the **YouTube Music** provider, leave its
+    PO token server address as it is (`http://127.0.0.1:4416`), and paste your login cookie: open
+    music.youtube.com in a private window and log in, open the developer tools → **Network**, filter for
+    `browse`, open your library, click a `browse` request and copy the whole **Cookie** request header.
+    It must contain `__Secure-3PAPISID`. The cookie expires now and then; paste a new one when songs stop.
 - **ESPHome** (`https://esphome.<HOME_DOMAIN>`, port 6052, behind the Authentik login). Used to build and flash
   the Voice PE's firmware, including the custom "Hey Yeti" wake word once it's trained. Adopt the Voice PE
   here after it's set up in Home Assistant.
