@@ -50,7 +50,7 @@ paste in a few keys, run it again to see what's left.
 |---|---|---|
 | Cloudflare API token (DNS edit) | dash.cloudflare.com → My Profile → API Tokens → **Edit zone DNS** template, your domain only | `caddy/.env` |
 | Cloudflare Tunnel token | one.dash.cloudflare.com → Networks → Tunnels → Create → Docker; copy the long token after `--token` | `cloudflared/.env` |
-| NordVPN service credentials | my.nordaccount.com → NordVPN → **Manual setup** → service credentials (not your login) | `media/.env` |
+| NordVPN WireGuard key | my.nordaccount.com → NordVPN → **Manual setup** → **Access token**, then the `curl` in `media/.env.example` turns it into the key | `media/.env` |
 | Groq API key | console.groq.com → API Keys | `ai/.env` |
 | OpenRouter API key | openrouter.ai → Keys; set the key's credit limit to $0 | `ai/.env` |
 | Gemini API key | aistudio.google.com → Get API key | `ai/.env` |
@@ -125,7 +125,9 @@ First visit: `https://auth.<domain>/if/flow/initial-setup/` to create the admin 
 | Variable | Value | |
 |---|---|---|
 | `TZ`, `PUID`, `PGID`, `APPDATA`, `DATA` | `Europe/Dublin`, `1000`, `1000`, `${HOME}/volumes`, `${HOME}/data` | leave (check `id -u` and `id -g` print 1000) |
-| `NORDVPN_SERVICE_USER`, `NORDVPN_SERVICE_PASSWORD` | NordVPN service credentials. Make **new** ones: the old ones are in git history. | you |
+| `VPN_TYPE` | `wireguard` (NordLynx). `openvpn` to go back to the service credentials below | leave |
+| `NORDVPN_WIREGUARD_KEY` | 44-character NordLynx private key (not the access token itself; see `media/.env.example`) | you |
+| `NORDVPN_SERVICE_USER`, `NORDVPN_SERVICE_PASSWORD` | Only for `VPN_TYPE=openvpn`: NordVPN service credentials. Make **new** ones: the old ones are in git history. | optional |
 | `VPN_COUNTRIES` | `Switzerland,Netherlands` (any NordVPN countries, comma-separated) | leave |
 | `RADARR_API_KEY`, `SONARR_API_KEY`, `LIDARR_API_KEY`, `CHAPTARR_API_KEY` | each app → Settings → General → API Key | after start |
 | `JELLYDASH_JELLYFIN_API_KEY` | Jellyfin → Dashboard → API Keys → + (name it Jellydash) | after start |

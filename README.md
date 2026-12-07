@@ -375,8 +375,8 @@ devices on Tailscale, and nothing exposed to the internet.
 
 ## Media stack: wiring inside the apps
 
-Deluge, Prowlarr and FlareSolverr run inside Gluetun's network, so all their traffic goes
-through the VPN, and they stop if the VPN drops. Their web UIs are published on Gluetun.
+Deluge, Prowlarr, FlareSolverr and Suwayomi run inside Gluetun's network, so all their traffic goes
+through the VPN (NordVPN over WireGuard), and they stop if the VPN drops. Their web UIs are published on Gluetun.
 
 Apps behind the VPN can't look up other containers by name, so the *arr apps have fixed
 addresses on the `media` network and Gluetun's firewall allows that subnet:
@@ -473,19 +473,41 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
     in `.env` and `docker compose up -d`. YETI reads `http://arr-readonly:8080/radarr/queue` (and
     `/sonarr/queue`, `/lidarr/queue`, `/chaptarr/queue`). Anything other than a GET to those paths is
     refused, so YETI can see what's downloading but can't add, delete or change anything.
-22. **Cleanuparr** (`https://cleanuparr.<HOME_DOMAIN>`, port 11011). Create the login, then:
+22. **Cleanuparr** (`https://cleanuparr.<HOME_DOMAIN>`, port 11011). Create the login, then in the sidebar
+    under **Settings**:
     - **Download Clients → Add → Deluge**: host `http://gluetun:8112` (the web UI, not the daemon port)
-      and Deluge's web password.
-    - **Arrs**: Radarr `http://radarr:7878`, Sonarr `http://sonarr:8989`, Lidarr `http://lidarr:8686`,
-      Chaptarr `http://chaptarr:8789`, each with its API key.
-    - **Queue Cleaner**: turn on **Stalled** (3 strikes, so a download gets about 15–30 minutes with no seeds
-      or progress), **Slow** (e.g. under 100 KB/s for 3 checks; ignore anything above 10 GB so big season
-      packs aren't punished), and **Failed import**. Tick **Blocklist** and **Search after removal**.
-    - Leave **Download Cleaner** off: Deluge's own stop-seeding rule and the apps' "Remove Completed" do that.
-    A removed download only drops that one release; the film or series stays requested and the app
-    grabs another version.
+      and Deluge's web password. Click **Test**.
+    - **Media Managers**: Radarr `http://radarr:7878`, Sonarr `http://sonarr:8989`,
+      Lidarr `http://lidarr:8686`, Chaptarr `http://chaptarr:8789`, each with its API key. Test each one.
+    - **General**: turn **Dry Run** on for the first hour, so it only logs what it would remove
+      (see **Logs** and **Strikes**). Turn it off once that looks right.
+    - **Queue Cleaner** (runs every 5 minutes; each run that finds a problem gives the download one strike):
 
-Check the VPN: `docker exec gluetun wget -qO- https://ipinfo.io` should show the VPN country, not your home IP.
+      | Section | Setting |
+      |---|---|
+      | General | **Enabled** on, every **5 Minutes**, leave the rest |
+      | Failed Import | Max Strikes **3**, **Pattern Mode: Exclude** with no patterns (= every failed import). "Include" with an empty list is what blocks **Save Settings** |
+      | Downloading Metadata | **0** (qBittorrent only) |
+      | Errored Downloads | **0**. If the disk ever filled up, every torrent would error and all of them would be deleted and blocklisted |
+      | Stalled Download Rules → **Add Stall Rule** | Name `Stalled`, Max Strikes **6** (about 30 minutes at 0 KB/s), Privacy Type **Both**, Applies to **All**, Min/Max Completion **0 / 100**, **Reset Strikes on Progress** on, the rest off |
+      | Slow Download Rules → **Add Slow Rule** | Name `Slow`, Max Strikes **6**, Min Speed **100 KB/s**, Maximum Time **0**, Privacy Type **Both**, Applies to **All**, Min/Max Completion **0 / 100**, Ignore Above Size empty, **Reset Strikes on Progress** on, the rest off |
+
+      **Both** + **All** + **0–100** covers every torrent, so the "Coverage Gaps" warnings go away. Click
+      **Create** on each rule, then **Save Settings** at the bottom. If good-but-slowish releases keep being
+      swapped out, lower Min Speed to 50 KB/s or raise the strikes.
+    - Leave **Download Cleaner** off: Deluge's own stop-seeding rule and the apps' "Remove Completed" do that.
+
+    Cleanuparr removes the download, blocklists that release in the app and asks the app to search again, so the
+    film or series stays requested and another version is grabbed.
+
+Check the VPN: `docker logs gluetun 2>&1 | grep -i "public ip" | tail -1` and
+`docker exec deluge curl -s https://ipinfo.io/ip` should both show the VPN's address, not your home IP.
+
+Deluge, Prowlarr, FlareSolverr and Suwayomi use Gluetun's network, so they have to be recreated whenever
+Gluetun is. `docker compose up -d` and `docker compose restart gluetun` do that by themselves
+(`restart: true` in their `depends_on`). If one of them is stuck after a Gluetun restart
+("cannot join network namespace", "no such file or directory"), recreate them:
+`docker compose up -d --force-recreate prowlarr deluge flaresolverr suwayomi`.
 
 ## Music Assistant, ESPHome and Open WebUI
 

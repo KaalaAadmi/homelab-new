@@ -121,8 +121,7 @@ PLACEHOLDER = re.compile(r"(home\.example\.com|authentik\.example\.com|k8plus:\d
 MANUAL = {
     "caddy/.env":         {"CLOUDFLARE_API_TOKEN": "Cloudflare -> My Profile -> API Tokens -> 'Edit zone DNS', your domain only"},
     "cloudflared/.env":   {"TUNNEL_TOKEN": "Cloudflare Zero Trust -> Networks -> Tunnels -> new tunnel -> Docker token"},
-    "media/.env":         {"NORDVPN_SERVICE_USER": "nordaccount.com -> NordVPN -> Manual setup -> service credentials",
-                           "NORDVPN_SERVICE_PASSWORD": "same page as the user",
+    "media/.env":         {"NORDVPN_WIREGUARD_KEY": "nordaccount.com -> NordVPN -> Manual setup -> access token, then the curl in media/.env.example",
                            "RADARR_API_KEY": "after first start: Radarr -> Settings -> General",
                            "SONARR_API_KEY": "after first start: Sonarr -> Settings -> General",
                            "LIDARR_API_KEY": "after first start: Lidarr -> Settings -> General",

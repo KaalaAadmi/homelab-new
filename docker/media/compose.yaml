@@ -7,7 +7,7 @@
 # Extras:      Tdarr (re-encodes to save space), Jellydash (who's watching, history, stats),
 #              arr-readonly (GET-only proxy so YETI can see download progress, nothing else)
 #
-# Behind the VPN (network_mode: service:gluetun): Deluge, Prowlarr, FlareSolverr.
+# Behind the VPN (network_mode: service:gluetun): Deluge, Prowlarr, FlareSolverr, Suwayomi.
 # Their web ports are published on the gluetun service, because a container that
 # shares gluetun's network cannot publish its own ports.
 #
@@ -50,9 +50,13 @@ services:
     environment:
       TZ: ${TZ:-Europe/Dublin}
       VPN_SERVICE_PROVIDER: nordvpn
-      VPN_TYPE: openvpn
-      OPENVPN_USER: ${NORDVPN_SERVICE_USER:?set NORDVPN_SERVICE_USER in .env}
-      OPENVPN_PASSWORD: ${NORDVPN_SERVICE_PASSWORD:?set NORDVPN_SERVICE_PASSWORD in .env}
+      # WireGuard (NordLynx) is usually much faster than OpenVPN. Set VPN_TYPE=openvpn in .env
+      # to go back; the service credentials below are only used then.
+      VPN_TYPE: ${VPN_TYPE:-wireguard}
+      WIREGUARD_PRIVATE_KEY: ${NORDVPN_WIREGUARD_KEY:-}
+      WIREGUARD_ADDRESSES: 10.5.0.2/32
+      OPENVPN_USER: ${NORDVPN_SERVICE_USER:-}
+      OPENVPN_PASSWORD: ${NORDVPN_SERVICE_PASSWORD:-}
       SERVER_COUNTRIES: ${VPN_COUNTRIES:-Switzerland,Netherlands}
       FIREWALL_OUTBOUND_SUBNETS: 172.30.0.0/24
       UPDATER_PERIOD: 24h
@@ -92,6 +96,7 @@ services:
     depends_on:
       gluetun:
         condition: service_healthy
+        restart: true   # recreated with Gluetun, whose network it uses
     restart: unless-stopped
 
   prowlarr:
@@ -105,6 +110,7 @@ services:
     depends_on:
       gluetun:
         condition: service_healthy
+        restart: true   # recreated with Gluetun, whose network it uses
     restart: unless-stopped
 
   flaresolverr:
@@ -117,6 +123,7 @@ services:
     depends_on:
       gluetun:
         condition: service_healthy
+        restart: true   # recreated with Gluetun, whose network it uses
     restart: unless-stopped
 
   suwayomi:
@@ -140,6 +147,7 @@ services:
     depends_on:
       gluetun:
         condition: service_healthy
+        restart: true   # recreated with Gluetun, whose network it uses
     restart: unless-stopped
 
   radarr:
