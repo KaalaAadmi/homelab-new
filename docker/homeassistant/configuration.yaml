@@ -1,7 +1,5 @@
-http:
-  use_x_forwarded_for: true
-  trusted_proxies:
-    - 172.16.0.0/12
+# Reverse proxy (Caddy): not here. Since 2026.8 Home Assistant ignores an http: block; set it in
+# Settings -> System -> Network -> HTTP server (Trust X-Forwarded-For on, trusted proxy 172.16.0.0/12).
 
 # Homelab dashboard (files in config/, mounted by compose.yaml; see README.md in this folder)
 homeassistant:

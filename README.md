@@ -359,13 +359,11 @@ devices on Tailscale, and nothing exposed to the internet.
    docker compose up -d
    ```
 2. Open `http://<box>:8123` and create your account.
-3. So it works through Caddy, add this to `~/volumes/homeassistant/configuration.yaml`, then restart it:
-   ```yaml
-   http:
-     use_x_forwarded_for: true
-     trusted_proxies:
-       - 172.16.0.0/12
-   ```
+3. So it works through Caddy (otherwise `https://ha.<HOME_DOMAIN>` answers "400: Bad Request"): in
+   Home Assistant go to **Settings → System → Network → HTTP server**, turn on **Trust X-Forwarded-For**,
+   add `172.16.0.0/12` (Docker's networks, where Caddy is) to **Trusted proxies**, save and restart.
+   Since 2026.8 this is set there, not with `http:` in `configuration.yaml`: a YAML block is imported
+   once on the first start after upgrading and ignored afterwards.
 4. Integrations: **MQTT** (broker `localhost`, port 1883, the MQTT login) and **Matter**
    (`ws://localhost:5580/ws`).
 5. When the ZBT-2 dongle arrives: plug it in, put the path from `ls /dev/serial/by-id/` in
