@@ -222,6 +222,10 @@
 	handle @recipes {
 		import proxy 9925
 	}
+	@convert host convert.{$HOME_DOMAIN}
+	handle @convert {
+		import proxy 3030
+	}
 	@chat host chat.{$HOME_DOMAIN}
 	handle @chat {
 		import proxy 3010

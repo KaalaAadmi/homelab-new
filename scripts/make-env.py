@@ -75,6 +75,7 @@ GENERATED = {
     "sherpa/.env":            {"SHERPA_API_TOKEN": hexkey},
     "paperless/.env":         {"SECRET_KEY": lambda: secrets.token_urlsafe(48), "ADMIN_PASSWORD": password},
     "shotlisted/.env":        {"SHORTCUT_TOKEN": hexkey, "HOST_TOKEN": hexkey},
+    "convertx/.env":          {"JWT_SECRET": hexkey},
 }
 
 # ---- values that live in one stack and are copied to another once you've filled them in ------

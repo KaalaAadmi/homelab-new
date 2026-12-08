@@ -1,0 +1,28 @@
+# ConvertX: convert files in the browser (images, video, audio, documents, ebooks, 3D models...).
+# Upload, pick the output format, download the result. Uploads and results are deleted after
+# AUTO_DELETE_EVERY_N_HOURS. Has its own accounts: create yours on the first visit.
+
+name: convertx
+
+services:
+  convertx:
+    image: ghcr.io/c4illin/convertx:latest
+    container_name: convertx
+    environment:
+      TZ: ${TZ:-Europe/Dublin}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      # The first account can always be created; after that, only if this is true
+      ACCOUNT_REGISTRATION: ${ACCOUNT_REGISTRATION:-false}
+      ALLOW_UNAUTHENTICATED: "false"
+      HTTP_ALLOWED: "false"           # logins only work over https://convert.<HOME_DOMAIN>
+      AUTO_DELETE_EVERY_N_HOURS: ${AUTO_DELETE_EVERY_N_HOURS:-24}
+      # Big videos use every core; this keeps the box responsive (0 = no limit)
+      MAX_CONVERT_PROCESS: ${MAX_CONVERT_PROCESS:-2}
+      LANGUAGE: ${LANGUAGE:-en-IE}
+    volumes:
+      - ${APPDATA:-${HOME}/volumes}/convertx:/app/data:Z
+    ports:
+      - 3030:3000      # 3000 on the host is taken
+    restart: unless-stopped

@@ -425,6 +425,10 @@
                 url: https://recipes.${HOME_DOMAIN}
                 check-url: http://host.docker.internal:9925
                 icon: di:mealie
+              - title: ConvertX
+                url: https://convert.${HOME_DOMAIN}
+                check-url: http://host.docker.internal:3030
+                icon: di:convertx
               - title: Sherpa
                 url: https://discord.com/channels/@me
                 check-url: http://host.docker.internal:8320/health

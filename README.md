@@ -79,6 +79,7 @@ Every web UI is also at `https://<name>.<HOME_DOMAIN>` through Caddy (see "Local
 | `kan` | Kan boards (Trello-style) | 3005 | kan |
 | `paperless` | Paperless-ngx: searchable scans and PDFs (bills, letters, warranties) | 8010 | docs |
 | `mealie` | Mealie: recipes, meal plans, shopping lists | 9925 | recipes |
+| `convertx` | ConvertX: convert images, video, audio, documents and ebooks in the browser | 3030 | convert |
 | `shotlisted` | ShotListed: reel plans and captions (code in `~/projects/shot-listed`, built here) | 3020 | shotlisted |
 | `n8n` | n8n automations | 5678 | n8n |
 | `opengym` | openGym workout tracker | 8283 | gym |
@@ -739,6 +740,12 @@ Database changes are applied when the web container starts.
 - **Mealie** (`https://recipes.<HOME_DOMAIN>`). First login `changeme@example.com` / `MyPassword`:
   change both at once, then invite the others from the admin page. Paste a recipe's link to import it.
   Optional AI help: a LiteLLM virtual key in `OPENAI_API_KEY` and `OPENAI_BASE_URL=http://litellm:4000/v1`.
+- **ConvertX** (`https://convert.<HOME_DOMAIN>`). Create your account on the first visit, straight after
+  `docker compose up -d`: whoever opens it first gets the first account. Registration stays off after
+  that (`ACCOUNT_REGISTRATION=false`); for someone else, set it to `true`, `docker compose up -d`, let them
+  sign up, then set it back. It only logs in over HTTPS, so use the `convert.` address, not port 3030.
+  Files are deleted after 24 hours (`AUTO_DELETE_EVERY_N_HOURS`), and two conversions run at once
+  (`MAX_CONVERT_PROCESS`) so a long video doesn't take over the box.
 - **Uptime Kuma** (`https://uptime.<HOME_DOMAIN>`). Add monitors as `http://host.docker.internal:<port>`
   (the ports are in the table above) and a notification (ntfy, Discord or Telegram) for your phone.
 

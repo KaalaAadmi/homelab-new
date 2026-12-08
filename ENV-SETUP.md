@@ -326,6 +326,15 @@ Paste the `$argon2id$...` output with every `$` doubled.
 | `ALLOW_SIGNUP` | `false`; invite people from the admin page | leave |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL` | optional: `http://litellm:4000/v1`, a LiteLLM virtual key, `yeti-fast` | you (optional) |
 
+## convertx
+
+| Variable | Value | |
+|---|---|---|
+| `TZ`, `PUID`, `PGID`, `APPDATA` | `Europe/Dublin`, `1000`, `1000`, `${HOME}/volumes` | leave |
+| `JWT_SECRET` | random | auto |
+| `ACCOUNT_REGISTRATION` | `false`; the first account can still be created | leave |
+| `AUTO_DELETE_EVERY_N_HOURS`, `MAX_CONVERT_PROCESS`, `LANGUAGE` | `24`, `2`, `en-IE` | leave |
+
 ## shotlisted  (start after postgres and immich)
 
 | Variable | Value | |
