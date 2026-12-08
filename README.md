@@ -537,14 +537,16 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
       Then in Lidarr:
       1. **System → Plugins**: paste `https://github.com/TypNull/Tubifarry`, **Install**, restart Lidarr
          when it asks (`docker restart lidarr`).
-      2. **Settings → Indexers → Add → Tubifarry** (under *Other*). Open **Show Advanced**: Generator URL
-         `http://yt-po-token:4416`. Priority **50** (lower than your torrent indexers' 25), so Lidarr
-         prefers torrents when both offer the same quality.
-      3. **Settings → Download Clients → Add → Youtube**. Download path `/data/torrents/youtube`, Trusted
-         Session Generator URL `http://yt-po-token:4416` (advanced). FFmpeg is fetched by the plugin.
-      4. **Settings → Profiles**: the music quality profile must allow **AAC** (YouTube's format, 128 kbps,
-         256 with Premium cookies) or Lidarr rejects every YouTube release. Torrents in MP3-320 or FLAC
-         rank higher, so YouTube is only used when nothing better turns up.
+      2. **Settings → Indexers → Add → Youtube** (under *Other*; the plugin adds several there, and
+         **Youtube** is the one to use). **Generator URL** `http://yt-po-token:4416`. Click **Show
+         Advanced** and set **Indexer Priority** to **50** (lower than your torrent indexers' 25), so
+         Lidarr prefers torrents when both offer the same quality. **Test**, then **Save**.
+      3. **Settings → Download Clients → Add → Youtube** (under *Other*). **Download Path**
+         `/data/torrents/youtube`, **Trusted Session Generator URL** `http://yt-po-token:4416`,
+         **ReEncode** *Disabled* (keeps YouTube's original audio). FFmpeg is fetched by the plugin.
+      4. **Settings → Profiles**: tick the **AAC** qualities (AAC-128 up to AAC-320) in the music quality
+         profile. YouTube releases are AAC (128 kbps, 256 with Premium cookies), so without them Lidarr
+         rejects every one. MP3-320 and FLAC rank higher, so YouTube is only used when no torrent turns up.
       YouTube audio is lossy and lower quality than a proper album release; it's a last resort.
 
 Check the VPN: `docker logs gluetun 2>&1 | grep -i "public ip" | tail -1` and
