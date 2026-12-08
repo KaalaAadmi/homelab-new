@@ -88,6 +88,7 @@ async def test_lidarr_adds_new_album_without_whole_discography():
     assert body["monitored"] and body["addOptions"] == {"searchForNewAlbum": True}
     assert body["artist"]["rootFolderPath"] == "/data/media/music/"
     assert body["artist"]["addOptions"]["monitor"] == "none"
+    assert body["artist"]["addOptions"]["albumsToMonitor"] == ["abc"]   # the one album stays monitored
     assert body["artist"]["qualityProfileId"] == 3 and body["artist"]["metadataProfileId"] == 4
     await c.close()
 
@@ -103,6 +104,19 @@ async def test_lidarr_existing_album_is_monitored_and_searched():
     assert await c.request(r, Requester(1, "A")) == "lidarr:7"
     assert json.loads(mon.calls[0].request.content) == {"albumIds": [7], "monitored": True}
     assert json.loads(cmd.calls[0].request.content) == {"name": "AlbumSearch", "albumIds": [7]}
+    await c.close()
+
+
+@respx.mock
+async def test_lidarr_ensure_wanted_only_touches_unmonitored_albums():
+    respx.get("http://lidarr/api/v1/album/7").respond(json={"id": 7, "monitored": False})
+    respx.get("http://lidarr/api/v1/album/8").respond(json={"id": 8, "monitored": True})
+    mon = respx.put("http://lidarr/api/v1/album/monitor").respond(202, json=[])
+    cmd = respx.post("http://lidarr/api/v1/command").respond(201, json={"id": 1})
+    c = LidarrClient("http://lidarr", "k")
+    assert await c.ensure_wanted("lidarr:7") is True
+    assert await c.ensure_wanted("lidarr:8") is False
+    assert mon.call_count == 1 and json.loads(cmd.calls[0].request.content) == {"name": "AlbumSearch", "albumIds": [7]}
     await c.close()
 
 

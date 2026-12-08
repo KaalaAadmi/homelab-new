@@ -338,16 +338,33 @@ class LidarrClient(_Arr):
             return f"lidarr:{a['id']}"
         d = await self._defaults()
         artist = dict(a.get("artist") or {})
+        # A new artist's first refresh sets every album's "monitored" from these options. With
+        # monitor "none" alone that includes the album asked for, so it was never searched for.
+        # albumsToMonitor keeps this one monitored and the rest of the discography off.
         artist.update(d, monitored=True, monitorNewItems="none",
-                      addOptions={"monitor": "none", "searchForMissingAlbums": False})
+                      addOptions={"monitor": "none", "albumsToMonitor": [a["foreignAlbumId"]] if a.get("foreignAlbumId") else [],
+                                  "searchForMissingAlbums": False})
         body = dict(a, artist=artist, monitored=True, addOptions={"searchForNewAlbum": True})
         added = await self._call("POST", f"{self.api}/album", json=body) or {}
         if not added.get("id"):
             raise RequestError("Lidarr didn't add the album.")
         return f"lidarr:{added['id']}"
 
+    async def album(self, ref: str) -> dict | None:
+        return await self._call("GET", f"{self.api}/album/{ref.split(':')[1]}")
+
+    async def ensure_wanted(self, ref: str) -> bool:
+        """Monitor the album and search for it if Lidarr has it unmonitored (requests made
+        before the fix above, or turned off by hand). True if it had to."""
+        album = await self.album(ref)
+        if not album or album.get("monitored"):
+            return False
+        await self._call("PUT", f"{self.api}/album/monitor", json={"albumIds": [album["id"]], "monitored": True})
+        await self._call("POST", f"{self.api}/command", json={"name": "AlbumSearch", "albumIds": [album["id"]]})
+        return True
+
     async def size(self, ref: str) -> int | None:
-        album = await self._call("GET", f"{self.api}/album/{ref.split(':')[1]}")
+        album = await self.album(ref)
         if not album:
             return None
         return int((album.get("statistics") or {}).get("sizeOnDisk") or 0)

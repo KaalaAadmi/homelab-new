@@ -511,9 +511,15 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
     - **Seeker**: keep **Search Enabled** and **Enable Replacement Search** on (that is the "search again
       after removing" part). Turn **Proactive Search** off: the apps already look for missing items
       themselves, and upgrade searches would swap small files for bigger ones and load the indexers.
+      Set **Search Interval** to **5 minutes** and **Save Settings**.
 
-    Cleanuparr removes the download, blocklists that release in the app and asks the app to search again, so the
-    film or series stays requested and another version is grabbed.
+    Cleanuparr removes only the download: the film or series stays in Radarr/Sonarr (under **Wanted →
+    Missing**) and in Seerr as requested. It blocklists that release and tells the app *not* to search by
+    itself; the Seeker then searches for a replacement, **one item per run** (every Search Interval). After
+    it removes many downloads at once, the replacements trickle in over hours. To catch up straight away:
+    Radarr and Sonarr → **Wanted → Missing → Search All**. If an item still gets nothing, its only
+    release was the one blocklisted: Radarr/Sonarr → the item → **Interactive Search** shows why the
+    others are rejected (usually the size limits).
 
 Check the VPN: `docker logs gluetun 2>&1 | grep -i "public ip" | tail -1` and
 `docker exec deluge curl -s https://ipinfo.io/ip` should both show the VPN's address, not your home IP.

@@ -180,3 +180,22 @@ async def test_choose_version_for_an_anime_season(sherpa):
     searched = [_json.loads(c.request.content)["seasonNumber"] for c in cmd.calls]
     assert searched == [1, 3]                                   # the picked season isn't searched again
     assert row["details"]["tvdbId"] == 267440 and row["kind"] == "anime"
+
+
+@respx.mock
+async def test_sync_monitors_and_searches_an_album_lidarr_left_unmonitored(sherpa):
+    respx.get("http://seerr/api/v1/request").respond(json={"results": []})
+    await sherpa.db.upsert_member(222, "Sam")
+    await sherpa.db.add_request(kind="music", title="Midnights", year=2022, app="lidarr",
+                                app_ref="lidarr:9", requested_by=222, requested_by_name="Sam",
+                                source="discord", yeti_user_id=None, details={})
+    album = respx.get("http://lidarr/api/v1/album/9").respond(
+        json={"id": 9, "monitored": False, "statistics": {"sizeOnDisk": 0}})
+    mon = respx.put("http://lidarr/api/v1/album/monitor").respond(202, json=[])
+    cmd = respx.post("http://lidarr/api/v1/command").respond(201, json={"id": 1})
+    assert await sherpa.sync() == []
+    assert mon.call_count == 1 and cmd.call_count == 1
+
+    album.respond(json={"id": 9, "monitored": True, "statistics": {"sizeOnDisk": 0}})
+    await sherpa.sync()                       # already monitored: left alone
+    assert mon.call_count == 1 and cmd.call_count == 1

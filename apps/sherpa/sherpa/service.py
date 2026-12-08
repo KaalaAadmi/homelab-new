@@ -362,6 +362,8 @@ class Sherpa:
             size = await client.size(ref)
             if size is None or (size == 0 and was is Status.AVAILABLE):
                 return Status.DELETED, None
+            if size == 0 and was is Status.REQUESTED and app == "lidarr" and await self.lidarr.ensure_wanted(ref):
+                log.info("Lidarr had %s unmonitored: monitored it and searched", row["title"])
             return (Status.AVAILABLE if size > 0 else None), size
 
         if app == "mylar":
