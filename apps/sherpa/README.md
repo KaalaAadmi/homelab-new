@@ -33,9 +33,11 @@ subscribe to) is a one-off job, `yubal:job:<id>`, available when the job complet
 memory, so a job it no longer knows is marked failed unless it had already finished. Sizes aren't
 tracked for YouTube downloads.
 
-Music requests through Lidarr: a new artist is added with "monitor: none" plus `albumsToMonitor`
-set to the requested album, so only that album is monitored and searched. Sync monitors and searches
-any requested album Lidarr still has unmonitored.
+Music requests through Lidarr: a new artist is added monitored, with `albumsToMonitor` set to the
+requested album, so only that album is monitored and searched (the rest of the discography stays off).
+The monitor type is "missing", not "none": with "none" Lidarr unmonitors the artist too, and then RSS
+and automatic searches skip its albums. Sync monitors (and searches) any requested album whose album
+or artist Lidarr still has unmonitored.
 
 Rules the code keeps:
 - Search, request and read only. No client has a delete or settings call (yubal's sync button

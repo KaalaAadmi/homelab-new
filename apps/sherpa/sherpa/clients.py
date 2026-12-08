@@ -333,16 +333,20 @@ class LidarrClient(_Arr):
     async def request(self, result: Result, who: Requester) -> str:
         a = result.raw
         if a.get("id"):                          # album already known (artist in library): monitor + search
+            await self._monitor_artist(a)
             await self._call("PUT", f"{self.api}/album/monitor", json={"albumIds": [a["id"]], "monitored": True})
             await self._call("POST", f"{self.api}/command", json={"name": "AlbumSearch", "albumIds": [a["id"]]})
             return f"lidarr:{a['id']}"
         d = await self._defaults()
         artist = dict(a.get("artist") or {})
-        # A new artist's first refresh sets every album's "monitored" from these options. With
-        # monitor "none" alone that includes the album asked for, so it was never searched for.
-        # albumsToMonitor keeps this one monitored and the rest of the discography off.
+        # A new artist's first refresh sets every album's "monitored" from these options.
+        # albumsToMonitor keeps the requested album monitored and the rest of the discography off.
+        # The monitor type must not be "none": Lidarr then unmonitors the artist itself, and an
+        # unmonitored artist's albums are skipped by RSS and automatic searches. With albumsToMonitor
+        # set, the type doesn't change which albums are monitored.
+        wanted = [a["foreignAlbumId"]] if a.get("foreignAlbumId") else []
         artist.update(d, monitored=True, monitorNewItems="none",
-                      addOptions={"monitor": "none", "albumsToMonitor": [a["foreignAlbumId"]] if a.get("foreignAlbumId") else [],
+                      addOptions={"monitor": "missing" if wanted else "none", "albumsToMonitor": wanted,
                                   "searchForMissingAlbums": False})
         body = dict(a, artist=artist, monitored=True, addOptions={"searchForNewAlbum": True})
         added = await self._call("POST", f"{self.api}/album", json=body) or {}
@@ -353,15 +357,28 @@ class LidarrClient(_Arr):
     async def album(self, ref: str) -> dict | None:
         return await self._call("GET", f"{self.api}/album/{ref.split(':')[1]}")
 
-    async def ensure_wanted(self, ref: str) -> bool:
-        """Monitor the album and search for it if Lidarr has it unmonitored (requests made
-        before the fix above, or turned off by hand). True if it had to."""
-        album = await self.album(ref)
-        if not album or album.get("monitored"):
+    async def _monitor_artist(self, album: dict[str, Any]) -> bool:
+        """Monitor the album's artist if it isn't (only that switch: its albums stay as they are)."""
+        artist = album.get("artist") or {}
+        artist_id = album.get("artistId") or artist.get("id")
+        if not artist_id or artist.get("monitored") is not False:
             return False
-        await self._call("PUT", f"{self.api}/album/monitor", json={"albumIds": [album["id"]], "monitored": True})
-        await self._call("POST", f"{self.api}/command", json={"name": "AlbumSearch", "albumIds": [album["id"]]})
+        await self._call("PUT", f"{self.api}/artist/editor", json={"artistIds": [artist_id], "monitored": True})
         return True
+
+    async def ensure_wanted(self, ref: str) -> bool:
+        """Monitor the album (and its artist) and search for it if Lidarr has either unmonitored:
+        requests made before the fixes above, or turned off by hand. True if it had to."""
+        album = await self.album(ref)
+        if not album:
+            return False
+        fixed = await self._monitor_artist(album)
+        if not album.get("monitored"):
+            await self._call("PUT", f"{self.api}/album/monitor", json={"albumIds": [album["id"]], "monitored": True})
+            fixed = True
+        if fixed:
+            await self._call("POST", f"{self.api}/command", json={"name": "AlbumSearch", "albumIds": [album["id"]]})
+        return fixed
 
     async def size(self, ref: str) -> int | None:
         album = await self.album(ref)
