@@ -352,6 +352,10 @@
                 url: https://cleanuparr.${HOME_DOMAIN}
                 check-url: http://cleanuparr:11011
                 icon: di:cleanuparr
+              - title: yubal
+                url: https://yubal.${HOME_DOMAIN}
+                check-url: http://yubal:8000/api/health
+                icon: di:youtube-music
               - title: Boxarr
                 url: https://boxarr.${HOME_DOMAIN}
                 check-url: http://boxarr:8888

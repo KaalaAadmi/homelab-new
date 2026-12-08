@@ -38,5 +38,5 @@ async def sherpa(store, settings):
                 mylar=MylarClient("http://mylar", "k"),
                 suwayomi=SuwayomiClient("http://suwayomi", "u", "p"))
     yield sh
-    for c in (sh.seerr, sh.radarr, sh.sonarr, sh.lidarr, sh.chaptarr, sh.mylar, sh.suwayomi):
+    for c in (sh.seerr, sh.radarr, sh.sonarr, sh.lidarr, sh.chaptarr, sh.mylar, sh.suwayomi, sh.yubal):
         await c.close()

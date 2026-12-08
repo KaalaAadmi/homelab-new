@@ -35,6 +35,7 @@ class Settings:
     sonarr_url: str = field(default_factory=lambda: _env("SONARR_URL", "http://sonarr:8989"))
     sonarr_api_key: str = field(default_factory=lambda: _env("SONARR_API_KEY"))
     lidarr_url: str = field(default_factory=lambda: _env("LIDARR_URL", "http://lidarr:8686"))
+    yubal_url: str = field(default_factory=lambda: _env("YUBAL_URL", "http://yubal:8000"))
     lidarr_api_key: str = field(default_factory=lambda: _env("LIDARR_API_KEY"))
     lidarr_root_folder: str = field(default_factory=lambda: _env("LIDARR_ROOT_FOLDER", "/data/media/music"))
     chaptarr_url: str = field(default_factory=lambda: _env("CHAPTARR_URL", "http://chaptarr:8789"))

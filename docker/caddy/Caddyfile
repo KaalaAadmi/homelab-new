@@ -105,6 +105,10 @@
 	handle @cleanuparr {
 		import protected_container cleanuparr:11011
 	}
+	@yubal host yubal.{$HOME_DOMAIN}
+	handle @yubal {
+		import protected_container yubal:8000
+	}
 	@boxarr host boxarr.{$HOME_DOMAIN}
 	handle @boxarr {
 		import protected_container boxarr:8888

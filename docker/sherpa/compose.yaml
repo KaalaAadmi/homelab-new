@@ -1,7 +1,7 @@
 # Sherpa: the household's media request bot on Discord (/movie, /series, /anime, /music,
-# /book, /comic, /manga), and the request service YETI uses. Code: apps/sherpa.
+# /book, /comic, /manga, /youtube), and the request service YETI uses. Code: apps/sherpa.
 #
-# It talks to Seerr, Radarr, Sonarr, Lidarr, Chaptarr, Mylar3 and Suwayomi on the media
+# It talks to Seerr, Radarr, Sonarr, Lidarr, Chaptarr, Mylar3, Suwayomi and yubal on the media
 # network, and keeps who-asked-for-what in the "sherpa" database on the shared Postgres.
 # It can search, request and read. It has no code that deletes anything.
 #

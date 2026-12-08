@@ -601,3 +601,72 @@ class SuwayomiClient(_Http):
         return [{"app": "Suwayomi", "title": f"{q['manga']['title']}: {q['chapter']['name']}",
                  "progress": round(100 * (q.get("progress") or 0)), "eta": "", "state": q.get("state")}
                 for q in (data.get("downloadStatus") or {}).get("queue", [])]
+
+# ---------------------------------------------------------------------------- yubal (YouTube Music)
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+YOUTUBE_URL = re.compile(r"^https?://(www\.|m\.|music\.)?(youtube\.com|youtu\.be)/\S+$", re.I)
+
+
+class YubalClient(_Http):
+    """yubal downloads from YouTube Music into its own folder of the music library. Playlists
+    become subscriptions, which it re-syncs on a schedule; songs and videos are one-off jobs.
+    No API key: it is only reachable on the media network and, through Caddy, behind Authentik."""
+    name = "yubal"
+
+    def __init__(self, url: str, transport: httpx.AsyncBaseTransport | None = None):
+        super().__init__(url, transport=transport)
+
+    @staticmethod
+    def is_playlist(url: str) -> bool:
+        return bool(re.search(r"[?&]list=", url))
+
+    async def subscribe(self, url: str) -> tuple[dict[str, Any], bool]:
+        """Subscribe to a playlist and start syncing it now. Returns (subscription, created);
+        created is False when it was already subscribed. Raises RequestError when yubal
+        can't subscribe to it (a mix or radio, say): the caller then downloads it once."""
+        try:
+            r = await self.http.post("/api/subscriptions", json={"url": url})
+        except httpx.HTTPError as e:
+            raise RequestError("Couldn't reach yubal. Is it running?") from e
+        if r.status_code == 409:
+            m = _UUID.search(self._error_text(r))
+            sub = await self.subscription(m.group(0)) if m else None
+            if not sub:
+                raise RequestError("yubal already has that playlist.")
+            created = False
+        elif r.status_code >= 400:
+            log.info("yubal subscribe %s -> %s %s", url, r.status_code, r.text[:300])
+            raise RequestError(f"yubal can't subscribe to that ({r.status_code}): {self._error_text(r)}")
+        else:
+            sub, created = r.json(), True
+        try:
+            await self._call("POST", f"/api/subscriptions/{sub['id']}/sync")
+        except RequestError as e:       # queue full: the schedule picks it up later
+            log.info("yubal sync %s: %s", sub["id"], e)
+        return sub, created
+
+    async def subscription(self, sub_id: str) -> dict[str, Any] | None:
+        data = await self._call("GET", "/api/subscriptions") or {}
+        return next((s for s in data.get("items") or [] if s.get("id") == sub_id), None)
+
+    async def download(self, url: str) -> str:
+        """Download a song, video or album once. Returns the job id."""
+        job = await self._call("POST", "/api/jobs", json={"url": url}) or {}
+        if not job.get("id"):
+            raise RequestError("yubal didn't start the download.")
+        return job["id"]
+
+    async def job(self, job_id: str) -> dict[str, Any] | None:
+        """None once yubal has forgotten it (jobs are kept in memory, so after a restart)."""
+        return await self._call("GET", f"/api/jobs/{job_id}")
+
+    async def queue(self) -> list[dict[str, Any]]:
+        data = await self._call("GET", "/api/jobs") or {}
+        out = []
+        for j in data.get("jobs") or []:
+            if j.get("status") in ("completed", "failed", "cancelled"):
+                continue
+            info = j.get("content_info") or {}
+            out.append({"title": info.get("title") or j.get("url", ""), "progress": int(j.get("progress") or 0),
+                        "app": "YouTube", "eta": None})
+        return out

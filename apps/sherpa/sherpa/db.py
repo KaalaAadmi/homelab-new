@@ -119,7 +119,8 @@ class Store:
         return await self.pool.fetch("SELECT * FROM requests WHERE status <> 'deleted' ORDER BY requested_at")
 
     async def update(self, request_id: int, **fields: Any) -> None:
-        allowed = {"status", "size_bytes", "available_at", "announced_at", "deleted_at", "last_checked_at", "details"}
+        allowed = {"title", "status", "size_bytes", "available_at", "announced_at", "deleted_at", "last_checked_at",
+                   "details"}
         cols = [k for k in fields if k in allowed]
         if not cols:
             return

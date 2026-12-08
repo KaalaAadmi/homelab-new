@@ -181,7 +181,9 @@ services:
     restart: unless-stopped
 
   lidarr:
-    image: lscr.io/linuxserver/lidarr:latest
+    # "develop" (Lidarr's beta) instead of "latest": plugins (Tubifarry, which adds YouTube as a
+    # download source) only work there. A develop database can't go back to "latest".
+    image: lscr.io/linuxserver/lidarr:develop
     container_name: lidarr
     environment:
       <<: *lsio-env
@@ -380,6 +382,29 @@ services:
       - homelab
     depends_on:
       - gluetun
+    restart: unless-stopped
+
+  yubal:
+    # YouTube Music downloader. Paste a song, album or playlist link (or use Sherpa's /youtube):
+    # files go to media/youtube-music as Artist/Year - Album/NN - Title.opus, tagged, with lyrics.
+    # Playlists can be subscriptions, re-synced on the schedule below, so new songs come too.
+    image: ghcr.io/guillevc/yubal:latest
+    container_name: yubal
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      YUBAL_TZ: ${TZ:-Europe/Dublin}
+      YUBAL_SCHEDULER_CRON: ${YUBAL_SCHEDULER_CRON:-0 */6 * * *}   # check subscribed playlists every 6 hours
+      YUBAL_AUDIO_FORMAT: opus
+      YUBAL_DOWNLOAD_UGC: "false"      # only official songs, not fan uploads
+    volumes:
+      - ${APPDATA:-${HOME}/volumes}/yubal:/app/config:Z
+      # Its own folder, not Lidarr's: Lidarr would otherwise try to move these files around
+      - ${DATA:-${HOME}/data}/media/youtube-music:/app/data:z
+    # No published port: https://yubal.<HOME_DOMAIN> (Authentik login), and Sherpa on the media network.
+    networks:
+      - media
+      - homelab
     restart: unless-stopped
 
   boxarr:

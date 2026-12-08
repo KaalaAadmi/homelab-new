@@ -39,16 +39,21 @@ services:
     volumes:
       - ${APPDATA:-${HOME}/volumes}/music-assistant:/data:Z
       - ${DATA:-${HOME}/data}/media/music:/media/music:ro,z
+      - ${DATA:-${HOME}/data}/media/youtube-music:/media/youtube-music:ro,z   # yubal's downloads
     restart: unless-stopped
 
   # YouTube Music needs a "PO token" for every song it plays. Music Assistant asks this server
   # for one at its default address, http://127.0.0.1:4416 (it runs on the host network).
   # If Music Assistant's log reports a version mismatch, pin the tag to the version it asks for.
+  # Lidarr's Tubifarry plugin uses it too, as http://yt-po-token:4416 on the media network.
   yt-po-token:
     image: brainicism/bgutil-ytdlp-pot-provider:latest
     container_name: yt-po-token
     ports:
-      - 127.0.0.1:4416:4416            # only Music Assistant on this box needs it
+      - 127.0.0.1:4416:4416            # Music Assistant (host network); not reachable from outside the box
+    networks:
+      - homeassistant
+      - media                          # Lidarr; start the media stack first
     restart: unless-stopped
 
   # ESPHome builder: compiles and flashes the Voice PE firmware, including the custom
@@ -121,4 +126,6 @@ services:
 networks:
   homeassistant: {}
   homelab:
+    external: true
+  media:
     external: true

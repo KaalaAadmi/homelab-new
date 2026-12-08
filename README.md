@@ -56,6 +56,7 @@ Every web UI is also at `https://<name>.<HOME_DOMAIN>` through Caddy (see "Local
 | `media` | Gluetun (NordVPN), Deluge, Prowlarr, FlareSolverr, Radarr, Sonarr, Lidarr, Mylar3, Bazarr, Seerr, Jellyfin | 8112, 9696, 7878, 8989, 8686, 8090, 6767, 5055, 8096 | deluge, prowlarr, radarr, sonarr, lidarr, mylar, bazarr, seerr, jellyfin |
 | `media` (books) | Chaptarr (ebooks + audiobooks), Audiobookshelf (audiobooks, ebooks), Kavita (comics, manga) | 8789, 13378, 5001 | chaptarr, audiobooks, comics |
 | `media` (manga) | Suwayomi (downloads manga, behind the VPN), Komf (series details for Kavita) | 4567, 8086 | manga, komf |
+| `media` (YouTube) | yubal (YouTube Music songs, albums and synced playlists) | – | yubal |
 | `media` (profiles) | Recyclarr (TRaSH Guides quality profiles for Sonarr and Radarr, daily) | – | – |
 | `media` (queue) | Cleanuparr (replaces stalled or crawling downloads with another release) | 11011 | cleanuparr |
 | `media` (discovery) | SuggestArr, Boxarr, Blockbusterr | 5000, 8888, 9091 | suggestarr, boxarr, blockbusterr |
@@ -417,6 +418,8 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
 5. **Bazarr** (port 6767). Radarr `radarr:7878`, Sonarr `sonarr:8989` (API keys from each app's
    Settings → General). It sees the same `/data/media` paths, so no path mapping is needed.
 6. **Jellyfin** (port 8096). Libraries: `/data/media/movies`, `/data/media/tv`, `/data/media/music`.
+   In the Music library also add the folder `/data/media/youtube-music` (yubal's downloads, step 23) and
+   tick **Use non-standard artists tags**, so songs with several artists link to each of them.
 7. **Seerr** (port 5055). Jellyfin `http://jellyfin:8096`, Radarr `http://radarr:7878`,
    Sonarr `http://sonarr:8989`. If it warns that `/app/config` isn't mounted: the named volume
    copied the image's empty `DOCKER` marker file. Data is saved; clear the warning with
@@ -521,6 +524,29 @@ addresses on the `media` network and Gluetun's firewall allows that subnet:
     release was the one blocklisted: Radarr/Sonarr → the item → **Interactive Search** shows why the
     others are rejected (usually the size limits).
 
+23. **YouTube music.** Two ways, both using the YouTube token server (`yt-po-token`, homeassistant stack):
+    - **yubal** (`https://yubal.<HOME_DOMAIN>`, Authentik login) downloads a YouTube or YouTube Music
+      link into `/data/media/youtube-music`: songs and albums once, playlists as **subscriptions** that
+      it checks every 6 hours (`YUBAL_SCHEDULER_CRON`) for new songs. Sherpa's `/youtube <link>` does
+      the same from Discord. Nothing to set up; if downloads fail with "sign in to confirm you're not a
+      bot", upload YouTube cookies in yubal's settings (cookies.txt from a logged-in browser).
+    - **Lidarr falls back to YouTube** with the Tubifarry plugin, for albums no torrent has. Lidarr
+      runs the `develop` image for this (plugins aren't in `latest`). **Back up first**: a database
+      that has run `develop` can't go back to `latest`:
+      `docker stop lidarr && sudo cp -a ~/volumes/lidarr ~/volumes/lidarr.bak && docker compose up -d lidarr`.
+      Then in Lidarr:
+      1. **System → Plugins**: paste `https://github.com/TypNull/Tubifarry`, **Install**, restart Lidarr
+         when it asks (`docker restart lidarr`).
+      2. **Settings → Indexers → Add → Tubifarry** (under *Other*). Open **Show Advanced**: Generator URL
+         `http://yt-po-token:4416`. Priority **50** (lower than your torrent indexers' 25), so Lidarr
+         prefers torrents when both offer the same quality.
+      3. **Settings → Download Clients → Add → Youtube**. Download path `/data/torrents/youtube`, Trusted
+         Session Generator URL `http://yt-po-token:4416` (advanced). FFmpeg is fetched by the plugin.
+      4. **Settings → Profiles**: the music quality profile must allow **AAC** (YouTube's format, 128 kbps,
+         256 with Premium cookies) or Lidarr rejects every YouTube release. Torrents in MP3-320 or FLAC
+         rank higher, so YouTube is only used when nothing better turns up.
+      YouTube audio is lossy and lower quality than a proper album release; it's a last resort.
+
 Check the VPN: `docker logs gluetun 2>&1 | grep -i "public ip" | tail -1` and
 `docker exec deluge curl -s https://ipinfo.io/ip` should both show the VPN's address, not your home IP.
 
@@ -534,7 +560,8 @@ Gluetun is. `docker compose up -d` and `docker compose restart gluetun` do that 
 
 - **Music Assistant** (`https://music.<HOME_DOMAIN>`, port 8095, in the `homeassistant` stack). Create your
   login within 15 minutes of it starting (otherwise `docker compose restart music-assistant` and try again). Add the **Filesystem (local disk)** music provider with the path `/media/music`
-  (Lidarr's folder, read-only), and any streaming service you use. In Home Assistant add the
+  (Lidarr's folder, read-only), a second one with `/media/youtube-music` (yubal's downloads), and any
+  streaming service you use. In Home Assistant add the
   **Music Assistant** integration (server `http://localhost:8095`): Home Assistant's speakers, including the
   Voice PE with the Acton III on its jack, then show up as players, and YETI can play music through Home
   Assistant. Speakers fetch the audio from port 8097, which is why ufw allows it from the home network.
@@ -571,6 +598,7 @@ each kind of thing and sends the request there:
 | `/book` (choose ebook or audiobook) | Chaptarr | Chaptarr |
 | `/comic` | ComicVine, through Mylar3 | Mylar3 |
 | `/manga` | every installed English Suwayomi source at once (each result says which) | Suwayomi, then new chapters by themselves |
+| `/youtube <link>` | – (paste a YouTube or YouTube Music link) | yubal. A playlist stays synced: songs added to it later are downloaded too. A song, video or album is downloaded once |
 | `/downloads`, `/mine` | what's downloading; what you've asked for and how much space it takes | – |
 | `/space`, `/link` (Admin) | disk use per person and what to delete first; tie someone to their Seerr account | – |
 
@@ -675,7 +703,8 @@ it, the first person to ask for an item owns it, and Sherpa updates its size eve
 the item is deleted. `/space` shows free space, how much each person's requests take, and a "delete
 first" list: other people's items before yours, oldest first. Delete in Radarr, Sonarr, Lidarr,
 Chaptarr, Mylar3 or Suwayomi (with "delete files"); Sherpa sees it's gone on its next check and
-stops counting it. If someone asks for it again later, it's theirs.
+stops counting it. YouTube playlists: unsubscribe in yubal and delete the files from
+`media/youtube-music` yourself (yubal doesn't delete them); YouTube downloads don't count towards sizes. If someone asks for it again later, it's theirs.
 
 YETI uses the same thing through Sherpa's API (`http://<k8plus>:8320`, Tailscale only,
 `Authorization: Bearer $SHERPA_API_TOKEN`): `GET /v1/search?kind=movie&q=…`, `POST /v1/request`,

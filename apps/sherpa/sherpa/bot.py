@@ -131,8 +131,13 @@ def ready_embed(row: dict[str, Any]) -> discord.Embed:
                                   f"Requested by {row['requested_by_name']}.")
     if details.get("image"):
         e.set_thumbnail(url=details["image"])
-    e.set_footer(text=kind.label + (f" · {human_size(row['size_bytes'])}" if row.get("size_bytes") else ""))
+    e.set_footer(text=(details.get("label") or kind.label)
+                 + (f" · {human_size(row['size_bytes'])}" if row.get("size_bytes") else ""))
     return e
+
+
+def kind_label(row: dict[str, Any]) -> str:
+    return (row.get("details") or {}).get("label") or Kind(row["kind"]).label
 
 
 class ResultsView(discord.ui.View):
@@ -427,6 +432,26 @@ def register_commands(bot: SherpaBot) -> None:
     async def book(interaction: discord.Interaction, query: str, format: app_commands.Choice[str] | None = None):
         await search_and_show(interaction, Kind.BOOK, query, format.value if format else "ebook")
 
+    @tree.command(name="youtube", description="Download a song, album or playlist from YouTube or YouTube Music")
+    @app_commands.describe(link="A YouTube or YouTube Music link. Playlists stay synced: songs added later come too.")
+    @household()
+    async def youtube(interaction: discord.Interaction, link: str):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        who = Requester(discord_id=interaction.user.id, name=interaction.user.display_name)
+        try:
+            row = await bot.sherpa.youtube(link, who)
+        except RequestError as e:
+            await reply(interaction, str(e))
+            return
+        synced = (row.get("details") or {}).get("synced")
+        what = f"the playlist **{row['title']}**" if synced else "a YouTube download"
+        later = (" It's synced: songs added to the playlist later are downloaded too." if synced else "")
+        await reply(interaction, "Started.", ephemeral=True)
+        await interaction.followup.send(
+            f"**{interaction.user.display_name}** requested {what} from YouTube Music. "
+            f"I'll post in the ready channel when it's there.{later}",
+            ephemeral=False, allowed_mentions=discord.AllowedMentions.none())
+
     @tree.command(name="downloads", description="What's downloading right now")
     @household()
     async def downloads(interaction: discord.Interaction):
@@ -448,7 +473,7 @@ def register_commands(bot: SherpaBot) -> None:
         if not rows:
             await reply(interaction, "You haven't requested anything yet.")
             return
-        lines = [f"{STATUS_ICON.get(r['status'], '•')} **{clip(r['title'], 60)}** · {Kind(r['kind']).label}"
+        lines = [f"{STATUS_ICON.get(r['status'], '•')} **{clip(r['title'], 60)}** · {kind_label(r)}"
                  + (f" · {human_size(r['size_bytes'])}" if r["size_bytes"] else "") for r in rows]
         total = sum(r["size_bytes"] for r in rows)
         await reply(interaction, "\n".join(lines) + f"\n\nTotal on disk: **{human_size(total)}**")

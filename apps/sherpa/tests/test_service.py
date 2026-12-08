@@ -199,3 +199,76 @@ async def test_sync_monitors_and_searches_an_album_lidarr_left_unmonitored(sherp
     album.respond(json={"id": 9, "monitored": True, "statistics": {"sizeOnDisk": 0}})
     await sherpa.sync()                       # already monitored: left alone
     assert mon.call_count == 1 and cmd.call_count == 1
+
+
+# ---------------------------------------------------------------------------- YouTube (yubal)
+SUB = "0b5c8a1e-3f2d-4c1b-9a7e-1234567890ab"
+PLAYLIST = "https://music.youtube.com/playlist?list=PLabc123"
+
+
+@respx.mock
+async def test_youtube_playlist_is_subscribed_synced_and_tracked(sherpa):
+    respx.get("http://seerr/api/v1/request").respond(json={"results": []})
+    respx.post("http://yubal:8000/api/subscriptions").respond(
+        201, json={"id": SUB, "name": "Gym", "thumbnail_url": "https://i/1.jpg", "last_synced_at": None})
+    sync = respx.post(f"http://yubal:8000/api/subscriptions/{SUB}/sync").respond(json={"job_ids": ["j1"]})
+    row = await sherpa.youtube(PLAYLIST, Requester(222, "Sam"))
+    assert (row["app"], row["app_ref"], row["title"]) == ("yubal", f"yubal:sub:{SUB}", "Gym")
+    assert row["details"]["synced"] is True and sync.called
+
+    subs = respx.get("http://yubal:8000/api/subscriptions")
+    subs.respond(json={"items": [{"id": SUB, "name": "Gym", "last_synced_at": None}]})
+    assert await sherpa.sync() == []                      # not synced yet
+    subs.respond(json={"items": [{"id": SUB, "name": "Gym Mix", "last_synced_at": "2026-12-08T10:00:00Z"}]})
+    [ready] = await sherpa.sync()
+    assert ready["status"] == "available" and ready["title"] == "Gym Mix"   # renamed like in yubal
+    subs.respond(json={"items": []})                      # unsubscribed in yubal
+    await sherpa.sync()
+    assert (await sherpa.db.get("yubal", f"yubal:sub:{SUB}"))["status"] == "deleted"
+
+
+@respx.mock
+async def test_youtube_playlist_already_subscribed_is_resynced_not_duplicated(sherpa):
+    respx.post("http://yubal:8000/api/subscriptions").mock(side_effect=[
+        httpx.Response(201, json={"id": SUB, "name": "Gym"}),
+        httpx.Response(409, json={"error": "conflict", "message": f"Subscription with URL already exists: {SUB}"})])
+    respx.get("http://yubal:8000/api/subscriptions").respond(json={"items": [{"id": SUB, "name": "Gym"}]})
+    sync = respx.post(f"http://yubal:8000/api/subscriptions/{SUB}/sync").respond(json={"job_ids": ["j"]})
+    await sherpa.youtube(PLAYLIST, Requester(222, "Sam"))
+    with pytest.raises(RequestError, match="already synced.*Sam"):
+        await sherpa.youtube(PLAYLIST, Requester(OWNER, "Arnav"))
+    assert sync.call_count == 2                           # asked to look for new songs anyway
+
+
+@respx.mock
+async def test_youtube_song_is_a_one_off_job_named_when_known(sherpa):
+    respx.get("http://seerr/api/v1/request").respond(json={"results": []})
+    respx.post("http://yubal:8000/api/jobs").respond(201, json={"id": "job-1", "message": "Job created"})
+    row = await sherpa.youtube("https://www.youtube.com/watch?v=dQw4w9WgXcQ", Requester(222, "Sam"))
+    assert row["app_ref"] == "yubal:job:job-1" and row["title"] == "YouTube download"
+
+    job = respx.get("http://yubal:8000/api/jobs/job-1")
+    job.respond(json={"id": "job-1", "status": "downloading", "content_info": {"title": "Never Gonna Give You Up",
+                                                                               "artist": "Rick Astley"}})
+    assert await sherpa.sync() == []
+    job.respond(json={"id": "job-1", "status": "completed", "content_info": {"title": "Never Gonna Give You Up",
+                                                                             "artist": "Rick Astley"}})
+    [ready] = await sherpa.sync()
+    assert ready["title"] == "Rick Astley – Never Gonna Give You Up"
+    job.respond(404)                                      # yubal restarted: a finished download stays available
+    await sherpa.sync()
+    assert (await sherpa.db.get("yubal", "yubal:job:job-1"))["status"] == "available"
+
+
+@respx.mock
+async def test_youtube_mix_that_cant_be_subscribed_is_downloaded_once(sherpa):
+    respx.post("http://yubal:8000/api/subscriptions").respond(
+        400, json={"error": "unsupported", "message": "Unsupported playlist"})
+    jobs = respx.post("http://yubal:8000/api/jobs").respond(201, json={"id": "job-2"})
+    row = await sherpa.youtube("https://www.youtube.com/watch?v=x&list=RDx", Requester(222, "Sam"))
+    assert row["app_ref"] == "yubal:job:job-2" and jobs.called
+
+
+async def test_youtube_rejects_other_links(sherpa):
+    with pytest.raises(RequestError, match="isn't a YouTube"):
+        await sherpa.youtube("https://open.spotify.com/playlist/abc", Requester(222, "Sam"))

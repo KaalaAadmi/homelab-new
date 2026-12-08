@@ -9,7 +9,7 @@ is in Dublin (the Zigbee dongle and the devices have to be in the same house).
 |---|---|---|
 | `homeassistant` | Home Assistant (container install, host network) | `https://ha.home.arnavbhattacharya.com`, or `http://<box>:8123` |
 | `music-assistant` | Music player for the library and streaming services | `https://music.…`, port 8095 |
-| `yt-po-token` | Gives Music Assistant the tokens YouTube Music needs to play songs | localhost:4416 only |
+| `yt-po-token` | Gives Music Assistant (and Lidarr's Tubifarry) the tokens YouTube needs to play/download songs | localhost:4416 only |
 | `esphome` | Builds and flashes the Voice PE firmware ("Hey Yeti") | `https://esphome.…` (Authentik + its own login) |
 | `mosquitto` | MQTT broker for Home Assistant and Zigbee2MQTT | `localhost:1883` |
 | `matter-server` | Matter controller | `ws://localhost:5580/ws` |

@@ -11,7 +11,7 @@ def test_commands_and_roles():
     bot = SherpaBot(s, sherpa=None)
     names = {c.name for c in bot.tree.get_commands()}
     assert names == {"movie", "series", "anime", "music", "book", "comic", "manga", "downloads", "mine", "space",
-                     "link"}
+                     "link", "youtube"}
     assert not bot.intents.message_content      # Sherpa doesn't read messages
 
     class FakeMember(discord.Member):
@@ -32,6 +32,9 @@ def test_ready_embed_and_verbs():
                      "details": {"format": "audiobook"}})
     assert "listen to" in e.description and "Sam" in e.description and e.footer.text == "Book · 2 KB"
     assert verb("anime") == "watch" and verb("manga") == "read" and verb("music") == "listen to"
+    e = ready_embed({"kind": "music", "title": "Gym", "year": None, "requested_by_name": "Sam", "size_bytes": 0,
+                     "details": {"label": "YouTube playlist"}})
+    assert e.footer.text == "YouTube playlist" and "listen to" in e.description
 
 
 def test_pick_versions_keeps_best_and_spreads_sizes():

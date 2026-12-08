@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from .clients import (ChaptarrClient, LidarrClient, MylarClient, RadarrClient, SeerrClient, SonarrClient,
-                      SuwayomiClient)
+from .clients import (YOUTUBE_URL, ChaptarrClient, LidarrClient, MylarClient, RadarrClient, SeerrClient,
+                      SonarrClient, SuwayomiClient, YubalClient)
 from .config import Settings
 from .db import Store
 from .models import Kind, Release, RequestError, Requester, Result, Status
@@ -105,10 +105,11 @@ class Space:
 class Sherpa:
     def __init__(self, settings: Settings, store: Store, *, seerr: SeerrClient, radarr: RadarrClient,
                  sonarr: SonarrClient, lidarr: LidarrClient, chaptarr: ChaptarrClient, mylar: MylarClient,
-                 suwayomi: SuwayomiClient):
+                 suwayomi: SuwayomiClient, yubal: YubalClient | None = None):
         self.s, self.db = settings, store
         self.seerr, self.radarr, self.sonarr = seerr, radarr, sonarr
         self.lidarr, self.chaptarr, self.mylar, self.suwayomi = lidarr, chaptarr, mylar, suwayomi
+        self.yubal = yubal or YubalClient(settings.yubal_url)
         self._lock = asyncio.Lock()
 
     @classmethod
@@ -123,10 +124,12 @@ class Sherpa:
                                            s.chaptarr_audiobook_root),
                    mylar=MylarClient(s.mylar_url, s.mylar_api_key),
                    suwayomi=SuwayomiClient(s.suwayomi_url, s.suwayomi_user, s.suwayomi_password, s.suwayomi_source,
-                                           s.suwayomi_langs))
+                                           s.suwayomi_langs),
+                   yubal=YubalClient(s.yubal_url))
 
     async def close(self) -> None:
-        for c in (self.seerr, self.radarr, self.sonarr, self.lidarr, self.chaptarr, self.mylar, self.suwayomi):
+        for c in (self.seerr, self.radarr, self.sonarr, self.lidarr, self.chaptarr, self.mylar, self.suwayomi,
+                  self.yubal):
             await c.close()
         await self.db.close()
 
@@ -186,6 +189,40 @@ class Sherpa:
             details["format"] = fmt
         row, created = await self.db.add_request(
             kind=kind.value, title=result.title, year=result.year, app=kind.app, app_ref=ref,
+            requested_by=who.discord_id, requested_by_name=who.name, source=who.source,
+            yeti_user_id=who.yeti_user_id, details=details)
+        out = dict(row)
+        out["already_tracked"] = not created
+        return out
+
+    # ------------------------------------------------------------------ YouTube (yubal)
+    async def youtube(self, url: str, who: Requester) -> dict[str, Any]:
+        """Download from a YouTube or YouTube Music link. A playlist is subscribed to, so songs
+        added to it later are fetched too; a song, video or album is downloaded once."""
+        url = url.strip()
+        if not YOUTUBE_URL.match(url):
+            raise RequestError("That isn't a YouTube or YouTube Music link.")
+        who = await self.resolve(who)
+        sub = None
+        if self.yubal.is_playlist(url):
+            try:
+                sub, created = await self.yubal.subscribe(url)
+            except RequestError as e:
+                log.info("yubal subscription for %s failed, downloading once: %s", url, e)
+        if sub:
+            ref = f"yubal:sub:{sub['id']}"
+            existing = await self.db.get("yubal", ref)
+            if existing and existing["status"] != Status.DELETED.value:
+                raise RequestError(f"**{existing['title']}** is already synced (added by "
+                                   f"{existing['requested_by_name']}). I've asked yubal to check it for new songs.")
+            title = sub.get("name") or "YouTube playlist"
+            details = {"label": "YouTube playlist", "url": url, "image": sub.get("thumbnail_url"), "synced": True}
+        else:
+            job_id = await self.yubal.download(url)
+            ref, title = f"yubal:job:{job_id}", "YouTube download"
+            details = {"label": "YouTube", "url": url, "job": job_id}
+        row, created = await self.db.add_request(
+            kind=Kind.MUSIC.value, title=title, year=None, app="yubal", app_ref=ref,
             requested_by=who.discord_id, requested_by_name=who.name, source=who.source,
             yeti_user_id=who.yeti_user_id, details=details)
         out = dict(row)
@@ -307,7 +344,8 @@ class Sherpa:
                 fields["size_bytes"] = size
             await self.db.update(row["id"], **fields)
             if status is Status.AVAILABLE and not row["announced_at"]:
-                newly.append({**dict(row), **fields})
+                fresh = await self.db.get(row["app"], row["app_ref"])     # _check may have renamed it
+                newly.append(dict(fresh) if fresh else {**dict(row), **fields})
         return newly
 
     async def mark_announced(self, request_id: int) -> None:
@@ -366,6 +404,9 @@ class Sherpa:
                 log.info("Lidarr had %s unmonitored: monitored it and searched", row["title"])
             return (Status.AVAILABLE if size > 0 else None), size
 
+        if app == "yubal":
+            return await self._check_yubal(row)
+
         if app == "mylar":
             loc = await self.mylar.location(ref)
             if loc is None:
@@ -382,6 +423,32 @@ class Sherpa:
 
         return None, None
 
+    async def _check_yubal(self, row) -> tuple[Status | None, int | None]:
+        _, what, ident = row["app_ref"].split(":", 2)
+        was = Status(row["status"])
+        if what == "sub":
+            sub = await self.yubal.subscription(ident)
+            if not sub:                               # unsubscribed in yubal
+                return Status.DELETED, None
+            if sub.get("name") and sub["name"] != row["title"]:
+                await self.db.update(row["id"], title=sub["name"])
+            return (Status.AVAILABLE if sub.get("last_synced_at") else None), None
+        job = await self.yubal.job(ident)
+        if not job:                                   # yubal restarted and forgot it
+            return (None if was is Status.AVAILABLE else Status.FAILED), None
+        info = job.get("content_info") or {}
+        if info.get("title"):
+            title = " – ".join(x for x in (info.get("artist"), info["title"]) if x)
+            if title != row["title"]:
+                details = dict(row["details"] or {}, image=info.get("thumbnail_url"))
+                await self.db.update(row["id"], title=title, details=details)
+        st = job.get("status")
+        if st == "completed":
+            return Status.AVAILABLE, None
+        if st in ("failed", "cancelled"):
+            return Status.FAILED, None
+        return (Status.DOWNLOADING if st in ("downloading", "importing") else None), None
+
     def _comic_size(self, location: str, title: str) -> int:
         base = os.path.basename(location.rstrip("/"))
         root = os.path.join(self.s.media_dir, "comics")
@@ -396,7 +463,7 @@ class Sherpa:
     # ------------------------------------------------------------------ reading
     async def downloads(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
-        for client in (self.radarr, self.sonarr, self.lidarr, self.chaptarr, self.suwayomi):
+        for client in (self.radarr, self.sonarr, self.lidarr, self.chaptarr, self.suwayomi, self.yubal):
             try:
                 out.extend(await client.queue())
             except RequestError as e:
