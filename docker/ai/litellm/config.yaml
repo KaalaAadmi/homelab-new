@@ -85,6 +85,28 @@ model_list:
       extra_body:
         chat_template_kwargs: {enable_thinking: false}
 
+  # ShotListed (scoring reels, frames, captions): Qwen4, thinking off. One model for both roles, so the
+  # box never swaps mid-reel. Long timeout, no retries, no fallbacks: ShotListed queues its own calls and
+  # falls back to OpenRouter itself.
+  - model_name: shotlisted-writer
+    litellm_params:
+      model: openai/qwen4-35b-a3b
+      api_base: http://100.107.165.99:8080/v1
+      api_key: none
+      timeout: 900
+      num_retries: 0
+      extra_body:
+        chat_template_kwargs: {enable_thinking: false}
+  - model_name: shotlisted-vision
+    litellm_params:
+      model: openai/qwen4-35b-a3b
+      api_base: http://100.107.165.99:8080/v1
+      api_key: none
+      timeout: 900
+      num_retries: 0
+      extra_body:
+        chat_template_kwargs: {enable_thinking: false}
+
   # Health, money, private notes: Qwen4 on the box, then Qwen3 4B on the K8 Plus. Never cloud.
   - model_name: yeti-private
     litellm_params:
@@ -115,7 +137,7 @@ router_settings:
     - yeti-coder: [yeti-deep-box2, yeti-deep-cloud, yeti-backup]
     - yeti-writer: [yeti-deep-cloud, yeti-backup]
     - yeti-private: [yeti-private-local]
-    # no entry for yeti-vision or yeti-embed, and none to the cloud for yeti-private
+    # no entry for yeti-vision, yeti-embed or the shotlisted roles, and none to the cloud for yeti-private
 
 litellm_settings:
   drop_params: true
