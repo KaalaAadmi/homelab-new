@@ -82,6 +82,7 @@ Every web UI is also at `https://<name>.<HOME_DOMAIN>` through Caddy (see "Local
 | `mealie` | Mealie: recipes, meal plans, shopping lists | 9925 | recipes |
 | `convertx` | ConvertX: convert images, video, audio, documents and ebooks in the browser | 3030 | convert |
 | `shotlisted` | ShotListed: reel plans and captions (code in `~/projects/shot-listed`, built here) | 3020 | shotlisted |
+| `wardrobe` | Wardrobe Engine: outfits from your Immich wardrobe album and buy-or-skip second opinions, for YETI (code in `~/projects/wardrobe-engine`, built here) | none (YETI calls `wardrobe-engine:8000` on `homelab`) | – |
 | `n8n` | n8n automations | 5678 | n8n |
 | `opengym` | openGym workout tracker | 8283 | gym |
 | `neohabit` | Neohabit habit tracker | 8284 | habits |
@@ -265,7 +266,8 @@ and read the release notes.
    subscription login, and leave its stealth mode and no-account pools off. Create an API key
    and put it in `OMNIROUTE_API_KEY` in `.env`, then `docker compose up -d` again.
 4. **LiteLLM** (`https://litellm.<HOME_DOMAIN>/ui`, sign in with the master key): create one virtual
-   key per caller with its own budget: `yeti-core`, `yeti-coding`, `shotlisted`, `suggestarr`.
+   key per caller with its own budget: `yeti-core`, `yeti-coding`, `shotlisted`, `suggestarr`, `wardrobe`
+   (that one by command: ENV-SETUP.md → wardrobe).
    The model roles are in `litellm/config.yaml`; `yeti-private` and `yeti-embed` never fall back to the cloud.
 5. Test it:
    ```bash
@@ -749,6 +751,33 @@ and the images are built on this box.
 
 Updating: `cd ~/projects/shot-listed && git pull && cd ~/homelab/docker/shotlisted && docker compose up -d --build`.
 Database changes are applied when the web container starts.
+
+## Wardrobe Engine
+
+Builds outfits from the clothes in your Immich wardrobe album and gives buy-or-skip second opinions on
+things you're thinking of buying. Only YETI talks to it (`http://wardrobe-engine:8000` on `homelab`, with
+`API_TOKEN`); it has no published port and no Caddy name. Its database is `wardrobe` on the shared Postgres.
+The code lives in its own repo and the image is built on this box (setup details: the wardrobe-engine README).
+
+1. Clone it: `git clone git@github.com:KaalaAadmi/wardrobe-engine.git ~/projects/wardrobe-engine`
+2. Database: `WARDROBE_DB_PASSWORD` is in `postgres/.env` once `make-env.py` has run; create it with
+   ```bash
+   cd ~/homelab/docker/postgres && docker compose up -d
+   docker exec postgres bash /docker-entrypoint-initdb.d/10-app-databases.sh
+   ```
+3. Models: add the `wardrobe-vision`, `wardrobe-text` and `wardrobe-review` routes to
+   `docker/ai/litellm/config.yaml`, `docker compose restart litellm`, then make the key (ENV-SETUP.md → wardrobe).
+   The two local routes have no fallback, so your photos never leave the house.
+4. Fill in `docker/wardrobe/.env` (ENV-SETUP.md → wardrobe), then
+   ```bash
+   mkdir -p ~/volumes/wardrobe
+   cd ~/homelab/docker/wardrobe && docker compose up -d --build
+   docker compose logs -f wardrobe-engine        # "Immich 3.x.y", then "Application startup complete"
+   ```
+5. First sync (catalogues every photo in the album, a few minutes on the AI box):
+   `docker exec wardrobe-engine sh -c 'curl -s -X POST localhost:8000/sync -H "Authorization: Bearer $API_TOKEN"'`
+
+Updating: `cd ~/projects/wardrobe-engine && git pull && cd ~/homelab/docker/wardrobe && docker compose up -d --build`.
 
 ## Other apps
 

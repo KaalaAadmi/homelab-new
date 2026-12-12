@@ -67,7 +67,7 @@ paste in a few keys, run it again to see what's left.
 |---|---|---|
 | `TZ`, `APPDATA`, `BACKUP_DIR` | `Europe/Dublin`, `${HOME}/volumes`, `${HOME}/volumes/postgres-backups` | leave |
 | `POSTGRES_PASSWORD` | random, 24 letters and digits | auto |
-| `AUTHENTIK_DB_PASSWORD` … `YETI_DB_PASSWORD` (16 lines, including Sherpa, Paperless, Mealie, ShotListed and `YETI_DEV_DB_PASSWORD`) | one random password each; the script copies each one into its app's `.env` | auto |
+| `AUTHENTIK_DB_PASSWORD` … `YETI_DB_PASSWORD` (17 lines, including Sherpa, Paperless, Mealie, ShotListed, Wardrobe and `YETI_DEV_DB_PASSWORD`) | one random password each; the script copies each one into its app's `.env` | auto |
 
 `NEXTCLOUD_DB_PASSWORD` is the one you type by hand, into Nextcloud's web installer (see nextcloud below).
 
@@ -354,6 +354,31 @@ Paste the `$argon2id$...` output with every `$` doubled.
 | `KAN_API_KEY` | Kan → Settings → API → Create new key: the Board then syncs both ways with a `ShotListed` board in Kan | you (optional) |
 | `KAN_URL`, `KAN_WORKSPACE`, `KAN_BOARD`, `KAN_SYNC_SECONDS` | `http://kan:3000`, empty (first workspace), `ShotListed`, `30` | leave |
 | `IG_COOKIES_FILE`, `PEXELS_API_KEY`, `NTFY_TOPIC` | optional | you (optional) |
+
+## wardrobe  (Wardrobe Engine; start after postgres, immich and ai)
+
+| Variable | Value | |
+|---|---|---|
+| `TZ`, `APPDATA`, `WARDROBE_SRC` | `Europe/Dublin`, `${HOME}/volumes`, `${HOME}/projects/wardrobe-engine` | leave |
+| `DB_PASSWORD` | same as `WARDROBE_DB_PASSWORD` | auto |
+| `API_TOKEN` | random; YETI sends it as `Authorization: Bearer …`. The service won't start without it | auto |
+| `BROWSERLESS_TOKEN` | random; shared by the service and its browserless container | auto |
+| `IMMICH_API_KEY` | Immich → Account Settings → API Keys → New, named `wardrobe`, permissions `album.read`, `asset.read`, `asset.view` (read-only) | after start (Immich) |
+| `WARDROBE_ALBUM_ID` | open the wardrobe album in Immich: the UUID in the address bar | you |
+| `LLM_API_KEY` | the `wardrobe` LiteLLM virtual key, allowed only the three `wardrobe-*` routes (command below) | after start (ai) |
+| `LLM_BASE_URL`, `VISION_MODEL`, `TEXT_MODEL`, `REVIEW_MODEL` | `http://litellm:4000/v1`, `wardrobe-vision`, `wardrobe-text`, `wardrobe-review` | leave |
+| `FALLBACK_MODEL` | empty. Setting it sends your wardrobe photos wherever that route goes | leave |
+| `NOTIFY_WEBHOOK_URL`, `FETCH_BLOCKED_DOMAINS` | optional: a Discord webhook for sync reports; domains the shop fetcher refuses | you (optional) |
+| `SYNC_CRON`, `PUBLIC_BASE_URL` | `0 */6 * * *`, `http://wardrobe-engine:8000` | leave |
+
+The key, once the `wardrobe-vision`, `wardrobe-text` and `wardrobe-review` routes are in `docker/ai/litellm/config.yaml`:
+
+```bash
+source ~/homelab/docker/ai/.env
+curl -s http://localhost:4000/key/generate -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"key_alias":"wardrobe","models":["wardrobe-vision","wardrobe-text","wardrobe-review"],"max_budget":5}' | jq -r .key
+```
 
 ## ops (Dozzle, Diun)
 

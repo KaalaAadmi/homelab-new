@@ -22,6 +22,7 @@ APPS=(
   "paperless paperless PAPERLESS_DB_PASSWORD -"
   "mealie    mealie    MEALIE_DB_PASSWORD    -"
   "shotlisted shotlisted SHOTLISTED_DB_PASSWORD -"
+  "wardrobe  wardrobe  WARDROBE_DB_PASSWORD  -"
   "yeti      yeti      YETI_DB_PASSWORD      vector,pg_trgm"
   "yeti_dev  yeti_dev  YETI_DEV_DB_PASSWORD  vector,pg_trgm"
 )

@@ -1,0 +1,75 @@
+# Wardrobe Engine: outfits from the clothes in your Immich wardrobe album, and buy-or-skip second opinions.
+# Code: github.com/KaalaAadmi/wardrobe-engine, cloned to ~/projects/wardrobe-engine (built here, not pulled).
+#
+#   wardrobe-engine  the API YETI calls: http://wardrobe-engine:8000 on the homelab network. No published
+#                    port and no Caddy name: only YETI talks to it. Database "wardrobe" on the shared
+#                    Postgres; tables are created on first start.
+#   browserless      optional headless Chrome for shops that draw their colour swatches with JavaScript.
+#                    On its own network with internet access only: never on db or homelab.
+#
+# Photos stay in Immich (reached on its published port 2283). Models only through LiteLLM with the
+# "wardrobe" virtual key: wardrobe-vision and wardrobe-text run on the AI box with no fallback, so your
+# photos never leave the house; wardrobe-review (the second opinion) sees shop images and the text
+# catalogue only (README: Wardrobe Engine).
+#
+# Start postgres, immich and ai first.
+#   docker compose up -d --build                      first time, and after every git pull in ~/projects/wardrobe-engine
+
+name: wardrobe
+
+services:
+  wardrobe-engine:
+    build:
+      context: ${WARDROBE_SRC:-${HOME}/projects/wardrobe-engine}
+    image: homelab/wardrobe-engine:local
+    container_name: wardrobe-engine
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://wardrobe:${DB_PASSWORD:?set DB_PASSWORD in .env}@postgres:5432/wardrobe
+      IMMICH_URL: http://host.docker.internal:2283
+      BROWSERLESS_URL: http://wardrobe-browserless:3000
+      CACHE_DIR: /app/data
+    extra_hosts:
+      - host.docker.internal:host-gateway   # Immich's published port
+    volumes:
+      # previews, outfit collages and buy-check images. Create it yourself first
+      # (mkdir -p ~/volumes/wardrobe) so it's owned by you, not root. :Z is for SELinux.
+      - ${APPDATA:-${HOME}/volumes}/wardrobe:/app/data:Z
+      # profile.md and the stage prompts, read on every request: edit them without rebuilding.
+      # :z (shared), not :Z, so code-server can still open ~/projects.
+      - ${WARDROBE_SRC:-${HOME}/projects/wardrobe-engine}/prompts:/app/prompts:ro,z
+    # Debugging only (curl from the box itself). 8095 is Music Assistant's, so 8098:
+    # ports:
+    #   - 127.0.0.1:8098:8000
+    networks:
+      - db               # the shared Postgres
+      - homelab          # LiteLLM (http://litellm:4000/v1), and YETI calls in here
+      - browser          # reaches browserless; browserless can't reach anything back
+    depends_on:
+      - browserless
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  browserless:
+    image: ghcr.io/browserless/chromium:latest
+    container_name: wardrobe-browserless
+    environment:
+      TOKEN: ${BROWSERLESS_TOKEN:?set BROWSERLESS_TOKEN in .env}
+      CONCURRENT: 2
+      TIMEOUT: 30000
+      TZ: ${TZ:-Europe/Dublin}
+    networks:
+      - browser          # only this one: internet out, nothing of the homelab
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  db:
+    external: true
+  homelab:
+    external: true
+  browser:
+    name: wardrobe-browser   # its own bridge network: internet access, no other homelab containers
