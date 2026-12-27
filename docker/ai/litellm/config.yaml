@@ -106,6 +106,31 @@ model_list:
       num_retries: 0
       extra_body:
         chat_template_kwargs: {enable_thinking: false}
+  
+  # Wardrobe Engine. The two local routes have no fallback: your photos never leave the house.
+  - model_name: wardrobe-vision
+    litellm_params:
+      model: openai/qwen4-35b-a3b
+      api_base: http://100.107.165.99:8080/v1
+      api_key: none
+      timeout: 180
+      num_retries: 0
+      extra_body:
+        chat_template_kwargs: {enable_thinking: false}
+  - model_name: wardrobe-text
+    litellm_params:
+      model: openai/qwen4-35b-a3b
+      api_base: http://100.107.165.99:8080/v1
+      api_key: none
+      timeout: 180
+      num_retries: 0
+      extra_body:
+        chat_template_kwargs: {enable_thinking: false}
+  # Second opinion on buy/skip: only shop images and the text catalogue go here
+  - model_name: wardrobe-review
+    litellm_params:
+      model: gemini/gemini-flash-latest
+      api_key: os.environ/GEMINI_API_KEY
 
   # Health, money, private notes: Qwen4 on the box, then Qwen3 4B on the K8 Plus. Never cloud.
   - model_name: yeti-private
@@ -116,6 +141,7 @@ model_list:
       timeout: 120
       extra_body:
         chat_template_kwargs: {enable_thinking: false}
+  
   - model_name: yeti-private-local
     litellm_params:
       model: openai/qwen3-4b
