@@ -27,6 +27,8 @@ printf 'bbolt, not SQLite' >"$t/volumes/portainer/portainer.db"
 sqlite3 "$t/volumes/postgres/data/raw.db" 'CREATE TABLE t(a)'      # pruned
 sqlite3 "$t/volumes/old/odd-name" 'CREATE TABLE t(a); INSERT INTO t VALUES (1)'   # found by content
 
+cp "$t/volumes/old/odd-name" "$t/volumes/old/x.db.before-restore"   # a restore's leftover
+
 cat >"$t/writer.py" <<'PY'
 import os, sqlite3, sys
 db = sqlite3.connect(sys.argv[1], timeout=60, isolation_level=None)
@@ -76,6 +78,7 @@ for f in "${live[@]}"; do
   for g in "$f" "$f"-wal "$f"-shm; do [ ! -e "$g" ] || [ "$(stat -c %u "$g")" = 1234 ] || fail "owner changed: $g"; done
 done
 [ -z "$(find "$t/out/sqlite" -name '.copy.tmp*')" ] || fail "temporary files left"
+[ ! -e "$t/out/sqlite/old/x.db.before-restore" ] || fail "copied a file a restore had set aside"
 pass "live databases copied intact (WAL and rollback journal), owners kept"
 touch "$t/stop"; sleep 2
 for f in "${live[@]}"; do [ -e "$f.done" ] || fail "the writer of $f got an error"; done

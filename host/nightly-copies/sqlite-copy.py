@@ -24,6 +24,8 @@ def databases(root, skip, errors):
     for top, dirs, files in os.walk(root, onerror=errors.append):
         dirs[:] = [d for d in dirs if os.path.relpath(os.path.join(top, d), root) not in skip]
         for name in files:
+            if name.endswith(".before-restore"):   # set aside by a restore (README), maybe torn
+                continue
             path = os.path.join(top, name)
             try:
                 if not stat.S_ISREG(os.lstat(path).st_mode):
