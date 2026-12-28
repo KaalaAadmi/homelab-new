@@ -69,6 +69,16 @@ def covered(path, plans):
                for e in plans["excluded_folders"])
 
 
+def named_volumes():
+    """Every named volume the compose files declare, by the name Docker gives it."""
+    for file in sorted(ROOT.glob("*/compose.yaml")):
+        compose = yaml.safe_load(file.read_text())
+        project = compose.get("name", file.parent.name)
+        for key, settings in (compose.get("volumes") or {}).items():
+            if not (settings or {}).get("external"):
+                yield (settings or {}).get("name", f"{project}_{key}")
+
+
 def main():
     plans = yaml.safe_load((ROOT / "backrest" / "plans.yml").read_text())
     found = []
@@ -82,6 +92,9 @@ def main():
         for folder in plan["paths"]:
             if not any(within(folder, m) for m in mounted):
                 found.append(f"plan {name}: {folder} is not mounted into the backrest container")
+    script = (ROOT.parent / "host" / "nightly-copies" / "export-volumes.sh").read_text()
+    for name in sorted(set(re.findall(r'^\s*\[([\w.-]+)\]="', script, re.M)) - set(named_volumes())):
+        found.append(f"export-volumes.sh excludes {name}, which no compose file declares")
     print("\n".join(found) or "backup plans: ok")
     sys.exit(1 if found else 0)
 

@@ -6,6 +6,8 @@ plans:
     paths:
       - /mnt/data/backups/yeti
       - /mnt/data/backups/postgres
+      - /mnt/data/backups/sqlite    # SQLite's own copies (host/nightly-copies): restore from these
+      - /mnt/data/backups/volumes   # one tar per Docker named volume
       - ~/homelab            # the repo and every stack's .env (restic encrypts them)
       - ~/volumes
       - ~/vault
@@ -42,4 +44,4 @@ excluded_folders:
   /run/udev: runtime
   /var/run: runtime
   /var/run/docker.sock: the Docker socket
-  /var/lib/docker: images and named volumes; named volumes are NOT backed up by these plans
+  /var/lib/docker: images and named volumes; the volumes are backed up as the tars in /mnt/data/backups/volumes

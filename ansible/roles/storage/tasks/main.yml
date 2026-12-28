@@ -43,6 +43,16 @@
     - /mnt/data/backups/postgres
     - /mnt/data/backups/yeti
 
+# Root's: they hold the apps' databases and volumes, secrets included
+- name: Make the folders for the nightly copies
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - /mnt/data/backups/sqlite
+    - /mnt/data/backups/volumes
+
 - name: Make ~/data and give it and the dumps folder to the user
   ansible.builtin.file:
     path: "{{ item }}"

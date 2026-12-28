@@ -25,6 +25,8 @@ services:
       - ${APPDATA:-${HOME}/volumes}/backrest/restore:/restore
       - /mnt/data/backups/yeti:/mnt/data/backups/yeti:ro
       - /mnt/data/backups/postgres:/mnt/data/backups/postgres:ro
+      - /mnt/data/backups/sqlite:/mnt/data/backups/sqlite:ro
+      - /mnt/data/backups/volumes:/mnt/data/backups/volumes:ro
       - ${HOME}/homelab:${HOME}/homelab:ro
       - ${APPDATA:-${HOME}/volumes}:${HOME}/volumes:ro
       - ${HOME}/vault:${HOME}/vault:ro
