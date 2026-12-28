@@ -428,19 +428,110 @@ Backrest runs restic, which encrypts everything before it leaves the box.
 
 | Plan | Paths | Excludes |
 |---|---|---|
-| `main` | `/mnt/data/backups/yeti`, `/mnt/data/backups/postgres`, `~/homelab`, `~/volumes`, `~/vault`, `~/data/immich/backups` | `~/volumes/postgres/data`, `~/volumes/immich/postgres` (raw databases; the dumps cover them), `~/volumes/models` (downloaded again), `~/volumes/jellyfin/cache`, `~/volumes/tdarr/logs`, `~/volumes/backrest/cache`, `~/volumes/backrest/restore`, `.partial-*` (YETI's unfinished dumps) |
+| `main` | `/mnt/data/backups/yeti`, `/mnt/data/backups/postgres`, `/mnt/data/backups/sqlite`, `/mnt/data/backups/volumes`, `~/homelab`, `~/volumes`, `~/vault`, `~/data/immich/backups` | `~/volumes/postgres/data`, `~/volumes/immich/postgres` (raw databases; the dumps cover them), `~/volumes/models` (downloaded again), `~/volumes/jellyfin/cache`, `~/volumes/tdarr/logs`, `~/volumes/backrest/cache`, `~/volumes/backrest/restore`, `.partial-*` (YETI's unfinished dumps) |
 | `data` | `~/data/immich`, `~/data/nextcloud`, `~/data/paperless` | – |
 
-   Both: schedule cron `0 4 * * *` (after YETI's backup at 02:30, Immich's dump at 02:00 and the
-   Postgres dump at 03:30), retention **daily 7, weekly 4, monthly 6**. `data` is separate so you
+   Both: schedule cron `0 4 * * *` (after YETI's backup at 02:30, Immich's dump at 02:00, the
+   Postgres dump at 03:30 and the nightly copies at 03:45), retention **daily 7, weekly 4, monthly 6**. `data` is separate so you
    can turn it off if Drive is too small.
 
 `docker/backrest/plans.yml` is the same list; `python3 scripts/check_backup_plan.py` fails if a
 compose file mounts a folder that is neither in a plan nor excluded there (run it after adding a
 stack). Restore to `/restore` in Backrest (`~/volumes/backrest/restore` on the box).
 
-**Not covered:** Docker named volumes (Seerr's settings, OmniRoute, Open WebUI, Grafana, Jellydash), and `~/projects` (push your code). SQLite databases under
-`~/volumes` are copied while their apps run.
+**Not covered, on purpose: `~/projects`.** The code is on GitHub, so **uncommitted or unpushed work
+there is not backed up.**
+
+### Nightly copies: SQLite databases and named volumes
+
+A file copy of a database in use can be broken, and Docker's named volumes aren't folders Backrest
+sees. So at 03:45 a root timer (`host/nightly-copies/`, installed by
+`ansible-playbook site.yml --tags nightly_copies`) does two things:
+
+- **SQLite:** finds every SQLite database under `~/volumes` and in the named volumes (by its content,
+  whatever it is called), copies each with SQLite's online backup (`sqlite3 <db> ".backup '<copy>'"`),
+  checks the copy with `PRAGMA integrity_check`, and keeps it at
+  `/mnt/data/backups/sqlite/<folder under ~/volumes, or volume name>/...`. The live files are in the
+  plan too, but **restore from the copies**.
+- **Volumes:** writes each named volume to `/mnt/data/backups/volumes/<volume>.tar` (the latest
+  only; restic keeps the history). Left out, as caches: `immich_model-cache`,
+  `media_jellydash-cache`, `media_jellydash-runtime`, `neohabit_frontend-dist` (the list and reasons
+  are in `export-volumes.sh`).
+
+Sonarr, Radarr, Lidarr and Prowlarr also write their own weekly backup zips into
+`~/volumes/<app>/Backups` (in the `main` plan). The nightly copy is newer.
+
+Run it by hand: `sudo systemctl start nightly-copies`; see it: `journalctl -u nightly-copies`.
+
+**Get told when it fails.** Uptime Kuma → **+ Add New Monitor**: Monitor Type **Push**, Friendly Name
+`Nightly copies`, **Heartbeat Interval `90000`**, Retries `0`, the `#alerts` Discord notification
+ticked. Copy the Push URL and add it to `~/homelab/docker/postgres/.env` with `localhost:3001` as the
+host: `NIGHTLY_COPIES_PUSH_URL=http://localhost:3001/api/push/<token>`. Run it once by hand: the
+monitor turns green. Either half failing sends one "down" message.
+
+### Restore after losing the box
+
+You need the rclone config for `gdrive` and the restic password. Restore in this order, **before any
+stack is started**:
+
+1. Set up the new box with the playbook (`ansible/README.md`, `restore_from` empty, `--skip-tags stacks`),
+   then stop the 03:45 job, so it can't overwrite the copies while you restore them:
+   `sudo systemctl stop nightly-copies.timer`.
+2. Get the files back onto the data disk, as root so owners are kept:
+   ```bash
+   sudo apt install restic rclone
+   R="sudo restic -r rclone:gdrive:homelab-restic"
+   sudo mkdir -p /root/.config/rclone && sudo nano /root/.config/rclone/rclone.conf   # paste the block
+   $R snapshots                                   # note the newest "plan:main" and "plan:data" IDs
+   $R restore <main id> --target /mnt/data/restore
+   $R restore <data id> --target /mnt/data/restore
+   ```
+3. Put the folders back:
+   ```bash
+   F=/mnt/data/restore$HOME
+   sudo rsync -aHAX $F/homelab/ ~/homelab/          # the .env files included
+   sudo rsync -aHAX $F/volumes/ ~/volumes/
+   sudo rsync -aHAX $F/vault/ ~/vault/
+   sudo rsync -aHAX $F/data/ ~/data/
+   sudo rsync -aHAX /mnt/data/restore/mnt/data/backups/ /mnt/data/backups/
+   ```
+4. **Named volumes**, from their tars:
+   ```bash
+   for t in $(sudo find /mnt/data/backups/volumes -name '*.tar'); do
+     v=$(basename "$t" .tar)     # <stack>_<volume>
+     docker volume create --label com.docker.compose.project="${v%%_*}" \
+       --label com.docker.compose.volume="${v#*_}" "$v"
+     docker run --rm --network none -v "$v:/v" -v /mnt/data/backups/volumes:/in:ro alpine:3 \
+       tar -C /v -xf "/in/$v.tar"
+   done
+   ```
+5. **SQLite databases**, over the live files that came back with the folders and volumes. A leftover
+   `-wal` file would damage the restored database, so the old files are moved aside first
+   (`*.before-restore`; delete them once the apps are fine):
+   ```bash
+   sudo bash -c '
+     cd /mnt/data/backups/sqlite || exit 1
+     for app in *; do
+       dest='"$HOME"'/volumes/$app
+       docker volume inspect "$app" >/dev/null 2>&1 && dest=$(docker volume inspect -f "{{.Mountpoint}}" "$app")
+       (cd "$app" && find . -type f -print0) | while IFS= read -r -d "" f; do
+         mkdir -p "$(dirname "$dest/$f")"
+         for s in "" -wal -shm -journal; do
+           if [ -e "$dest/$f$s" ]; then mv "$dest/$f$s" "$dest/$f$s.before-restore"; fi
+         done
+         cp -p "$app/$f" "$dest/$f"       # -p: the owner and mode the app had
+       done
+     done'
+   ```
+   To restore **one app** later: stop its stack, copy its file the same way (move the old file, `-wal`
+   and `-shm` aside first), start it.
+6. **Postgres:** `--tags postgres`, then for each database the newest dump in
+   `/mnt/data/backups/postgres`:
+   `docker exec postgres pg_restore -U postgres --clean --if-exists -d <db> /backups/<db>-<date>.dump`.
+7. **Immich:** start its stack and restore the newest dump in `~/data/immich/backups` as Immich's
+   "Backup and Restore" page describes.
+8. The other stacks: `ansible-playbook site.yml ... --tags stacks`.
+9. Turn the nightly copies back on: `sudo systemctl start nightly-copies.timer`.
 
 ## Rebuilding the box
 
@@ -462,8 +553,9 @@ Two disks: the 1 TB one holds Ubuntu, Docker, `~/homelab`, `~/volumes`, `~/vault
    ```
 3. `scripts/rebuild/backup.sh`: the long copy, while everything runs. Then
    `scripts/rebuild/backup.sh --verify`.
-4. **On the day:** `scripts/rebuild/backup.sh --final` stops every stack, tops the copy up and starts
-   them again, so shut down soon afterwards: anything saved later is not in the backup. Verify again.
+4. **On the day:** `scripts/rebuild/backup.sh --final` stops every stack, tops the copy up and
+   **leaves everything stopped**, so nothing can be saved that the backup misses. Verify again. (Not
+   reinstalling after all? `scripts/rebuild/backup.sh --start` brings back what it stopped.)
    Copy `essentials-<date>.tar.age` to the Mac and Google Drive, and check it opens:
    `age -d essentials-*.tar.age | tar -tzf - | head`.
 5. Install Ubuntu Server 26.04 on the **1 TB** disk (unplug the 2 TB one if the installer makes you

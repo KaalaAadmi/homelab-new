@@ -10,12 +10,28 @@ brew install ansible
 cd ansible
 ansible-galaxy collection install -r requirements.yml
 cp inventory.example.ini inventory.ini                  # the box's address and your user
-cp group_vars/all.example.yml group_vars/all.yml        # every setting, explained in the file
+mkdir -p group_vars/all
+cp group_vars/all.example.yml group_vars/all/main.yml   # every setting, explained in the file
+# if you already have group_vars/all.yml:  mv group_vars/all.yml group_vars/all/main.yml
 ssh-copy-id <you>@<box address>
 ```
 
-Both copies are gitignored. On the box, format the 2 TB disk **only if it has no backup on it yet**
-(the playbook never formats anything), and put its UUID in `group_vars/all.yml`:
+Both copies are gitignored.
+
+**The GitHub token** (needed to clone private repos: `yeti-assistant`, and `homelab-new` if nothing is
+restored) is never kept in a plain file. Make a **fine-grained** token (GitHub → Settings → Developer
+settings → Fine-grained tokens): only those repositories, **Contents: Read-only**, expiry **7 days**.
+Then put it in an Ansible Vault, which asks you for a password of your choice:
+
+```bash
+ansible-vault create group_vars/all/vault.yml     # one line:  github_token: github_pat_...
+```
+
+While `vault.yml` exists, **every** `ansible-playbook` command below needs `--ask-vault-pass` (also
+`--check` and single stacks). Once the repos are cloned you can delete the file instead.
+
+On the box, format the 2 TB disk **only if it has no backup on it yet**
+(the playbook never formats anything), and put its UUID in `group_vars/all/main.yml`:
 
 ```bash
 lsblk -o NAME,SIZE,MODEL,FSTYPE,LABEL       # find it: label "data" if backup.sh already used it
@@ -29,7 +45,7 @@ Tailscale isn't up yet, so `inventory.ini` has the box's LAN address, and `home_
 network you are on (the playbook refuses to turn the firewall on otherwise).
 
 ```bash
-ansible-playbook site.yml --ask-become-pass --skip-tags stacks
+ansible-playbook site.yml --ask-become-pass --ask-vault-pass --skip-tags stacks
 ```
 
 With `restore_from: /mnt/data/rebuild` this copies `~/homelab`, `~/volumes`, `~/vault`, `~/projects`,
@@ -56,8 +72,13 @@ sudo systemctl restart tailscaled
 sudo tailscale up --advertise-tags=tag:k8plus
 ```
 
-Private GitHub repos (`homelab-new` without a restore, `yeti-assistant` always) need `github_token`
-in `group_vars/all.yml` on the run that first clones them.
+The repos are cloned once, on the first run that finds them missing, so that run needs the vault.
+Leave out `--ask-vault-pass` if you made none (public repos). A clone that fails shows only
+"censored" (the token must not be printed): check the token's repositories, its expiry and the branch.
+
+The playbook also installs the **nightly copies** (`nightly_copies` tag): at 03:45, SQLite's own copy
+of every database and a tar of every named volume, under `/mnt/data/backups`. After changing
+`host/nightly-copies/`, run `--tags nightly_copies` again.
 
 ## Stacks, over Tailscale
 
