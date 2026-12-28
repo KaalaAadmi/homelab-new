@@ -19,6 +19,7 @@ Both copies are gitignored. On the box, format the 2 TB disk **only if it has no
 
 ```bash
 lsblk -o NAME,SIZE,MODEL,FSTYPE,LABEL       # find it: label "data" if backup.sh already used it
+# ONLY an empty, new disk (this erases it):  sudo mkfs.ext4 -L data /dev/nvme1n1
 sudo blkid -s UUID -o value /dev/nvme1n1
 ```
 
@@ -45,6 +46,18 @@ tailscale status          # if it isn't logged in: sudo tailscale up --advertise
 ```
 
 If git refuses the checkout because of files you fetched on Fedora, `git stash -u` first.
+
+If `tailscale status` says the state store failed to initialize (Fedora sealed it with the TPM chip),
+start it clean and log in again:
+
+```bash
+sudo mv /var/lib/tailscale/tailscaled.state /var/lib/tailscale/tailscaled.state.old
+sudo systemctl restart tailscaled
+sudo tailscale up --advertise-tags=tag:k8plus
+```
+
+Private GitHub repos (`homelab-new` without a restore, `yeti-assistant` always) need `github_token`
+in `group_vars/all.yml` on the run that first clones them.
 
 ## Stacks, over Tailscale
 
