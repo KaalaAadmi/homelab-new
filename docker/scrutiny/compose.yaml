@@ -8,6 +8,7 @@ name: scrutiny
 services:
   scrutiny:
     image: ghcr.io/analogj/scrutiny:master-omnibus
+    cap_drop: [NET_RAW]
     container_name: scrutiny
     cap_add:
       - SYS_RAWIO

@@ -11,6 +11,7 @@ name: vaultwarden
 services:
   vaultwarden:
     image: vaultwarden/server:latest
+    cap_drop: [NET_RAW]
     container_name: vaultwarden
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}

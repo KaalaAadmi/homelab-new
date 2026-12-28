@@ -3,6 +3,9 @@
 Docker Compose stacks for the homelab. One folder per stack under `docker/`.
 Secrets live in a local `.env` per stack (never committed); each stack has a `.env.example`.
 
+The box runs **Ubuntu Server 26.04 LTS**. To set it up again from nothing (or move it off Fedora),
+see [Rebuilding the box](#rebuilding-the-box).
+
 ## Where everything lives
 
 ```
@@ -19,6 +22,10 @@ Secrets live in a local `.env` per stack (never committed); each stack has a `.e
   immich/                       Immich photos and videos
 ~/projects/                     your code (code-server can see it)
 ~/vault/                        Markdown copy of your Obsidian vault (livesync-bridge, YETI)
+/opt/yeti/                      YETI's repo (deployed by its own runbook)
+/mnt/data/                      the second disk (2 TB, ext4, label "data")
+  data/                         bind-mounted onto ~/data
+  backups/{postgres,yeti}/      nightly dumps, which Backrest sends to Google Drive
 ```
 
 `~` is resolved with `${HOME}`, so **always run `docker compose` as your own user, never with `sudo`**
@@ -26,25 +33,53 @@ Secrets live in a local `.env` per stack (never committed); each stack has a `.e
 
 ## One-time setup
 
+The Ansible playbook does all of this (`ansible/README.md`). By hand:
+
 ```bash
 # Let your user run docker without sudo (log out and back in afterwards)
 sudo usermod -aG docker $USER
 
 # Shared networks: "homelab" for Caddy, cloudflared, Glance, Prometheus and YETI to reach services,
-# "db" for apps to reach the shared Postgres
-docker network create homelab
+# "db" for apps to reach the shared Postgres, "yeti-memory" (no way out) for YETI's memory.
+docker network create --subnet 172.20.0.0/16 --ip-range 172.20.128.0/17 --gateway 172.20.0.1 homelab
 docker network create db
+docker network create --internal yeti-memory
 
 # Folders, owned by you
 mkdir -p ~/volumes ~/volumes/{n8n,suwayomi,recyclarr,diun,vaultwarden} ~/volumes/opengym/data ~/volumes/models ~/projects
 mkdir -p ~/volumes/livesync-bridge/dat ~/vault
 mkdir -p ~/data/{torrents,media}/{movies,tv,anime,music,comics,books,audiobooks} ~/data/media/{podcasts,manga}
 mkdir -p ~/data/tdarr-cache ~/data/nextcloud ~/data/immich
+sudo install -d -o $USER -g $USER /mnt/data/backups/postgres
 ```
 
 Docker creates any other folder it needs inside `~/volumes` by itself.
-On Fedora, SELinux is on: bind mounts carry `:Z` (private) or `:z` (shared) so containers can write.
-Ubuntu ignores these flags.
+The `:z` / `:Z` flags on bind mounts are for SELinux (Fedora); Ubuntu ignores them.
+
+### Fixed addresses on `homelab`
+
+Docker hands out addresses from `172.20.128.0/17` only, so these are never given to anything else:
+
+| Address | Container | Why |
+|---|---|---|
+| `172.20.0.2` | `caddy` | the only source of `X-Forwarded-For` YETI believes (`YETI_TRUSTED_PROXY`) |
+| `172.20.0.3` | `cloudflared` | tells tunnel visitors from everyone else (`YETI_TUNNEL_ADDRESS`) |
+| `172.20.0.4` | reserved for YETI's Discord bot | `YETI_BOT_ADDRESS` in YETI's `.env` |
+
+A network's subnet can't be changed: take its containers down, remove it and create it again.
+
+### No raw sockets (`NET_RAW`)
+
+YETI trusts some callers by address alone, so every container on `homelab`, `db` or `yeti-memory`
+has `cap_drop: [NET_RAW]`. `python3 scripts/check_net_raw.py` fails if one doesn't (run it after
+adding a service; needs PyYAML). Exceptions:
+
+- **uptime-kuma**: its Ping monitors. The `ping` binary carries the `NET_RAW` file capability, so
+  without it ping does not start at all.
+
+cAdvisor is `privileged`, which keeps every capability whatever `cap_drop` says, so it is on its own
+`monitoring` network with Prometheus instead of `homelab`. Home Assistant and the other host-network
+containers are not on these networks.
 
 ## Stacks
 
@@ -71,6 +106,7 @@ Every web UI is also at `https://<name>.<HOME_DOMAIN>` through Caddy (see "Local
 | `portainer` | Portainer | 9443 | portainer |
 | `authentik` | Authentik SSO | 9000, 9444 | auth |
 | `cloudflared` | Cloudflare Tunnel (public access for chosen apps) | – | – |
+| `backrest` | Encrypted backups to Google Drive (restic through rclone) | none (only via `backrest`) | backrest |
 | `nextcloud` | Nextcloud + Redis (database on the shared Postgres) | 9875, 9876 | nextcloud |
 | `firefly` | Firefly III + importer + cron (database on the shared Postgres) | 1212, 1313 | firefly, importer |
 | `immich` | Immich | 2283 | immich |
@@ -114,6 +150,7 @@ docker compose logs -f      # if not
 
 Suggested order: `adguard`, `caddy`, `postgres`, `monitoring`, `dashboard`, `portainer`, `media`,
 `homeassistant`, `ai`, then the rest. `cloudflared` last, once the services it points at are up.
+The full order is in `scripts/rebuild/stacks.txt`.
 Every stack that uses a database needs `postgres` running first.
 
 **Never put a comment on the same line as a value in `.env`.** Compose reads
@@ -138,7 +175,7 @@ sudo iptables -S DOCKER-USER          # check the rules are there
 another port to the home network, add it to `LAN_ALLOWED_TCP` in the script and re-run it.)
 
 **2. Firewall the box itself** (ufw, for SSH and Home Assistant, which uses the host network).
-Do this after the Ubuntu reinstall; replace 192.168.1.0/24 with your home network:
+Replace 192.168.1.0/24 with your home network (run it again after moving to another network):
 ```bash
 sudo ufw default deny incoming && sudo ufw default allow outgoing
 sudo ufw allow in on tailscale0                                   # first, so you don't lock yourself out
@@ -150,19 +187,12 @@ sudo ufw allow from 192.168.1.0/24 to any port 8097 proto tcp     # Music Assist
 sudo ufw enable
 ```
 If a smart-home device stops being found, its integration may need one more port from the LAN.
-
-**Still on Fedora?** Fedora uses firewalld, not ufw; never run both. The firewalld equivalent:
-```bash
-sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0
-sudo firewall-cmd --permanent --zone=home --add-source=192.168.1.0/24
-sudo firewall-cmd --permanent --zone=home --add-port={8123/tcp,5353/udp,5540/udp,8097/tcp}
-sudo firewall-cmd --reload && sudo firewall-cmd --get-active-zones
-```
-(The `home` zone already allows SSH.)
+(Still on Fedora: it uses firewalld, not ufw; never run both. Put `tailscale0` in the `trusted`
+zone and open the same ports in the `home` zone.)
 
 **3. A login in front of apps that have none.** Caddy asks for an Authentik login before showing
 Glance, Prometheus, Tdarr, llama-swap, SearXNG, Komf, Bazarr, Mylar3, Boxarr, Blockbusterr,
-SuggestArr, Zigbee2MQTT, Dozzle and Scrutiny (`import protected` in the Caddyfile). Set it up once:
+SuggestArr, Zigbee2MQTT, Dozzle, Scrutiny and Backrest (`import protected` in the Caddyfile). Set it up once:
 1. Authentik → Applications → Providers → Create → **Proxy Provider** named `homelab-forward-auth`,
    mode **Forward auth (domain level)**, Authentication URL `https://auth.<HOME_DOMAIN>`,
    Cookie domain `<HOME_DOMAIN>`.
@@ -208,8 +238,8 @@ open anyone else's. Immich keeps its own database; CouchDB stays for Obsidian.
    docker exec postgres bash /docker-entrypoint-initdb.d/10-app-databases.sh
    ```
 
-**Backups.** `./backup.sh` dumps every database to `~/volumes/postgres-backups` and keeps 14 days.
-To run it nightly at 03:30:
+**Backups.** `./backup.sh` dumps every database to `/mnt/data/backups/postgres` (`BACKUP_DIR` in
+`.env`; change it and `docker compose up -d`) and keeps 14 days. To run it nightly at 03:30:
 ```bash
 mkdir -p ~/.config/systemd/user
 cat > ~/.config/systemd/user/postgres-backup.service <<EOF
@@ -268,7 +298,9 @@ and read the release notes.
 4. **LiteLLM** (`https://litellm.<HOME_DOMAIN>/ui`, sign in with the master key): create one virtual
    key per caller with its own budget: `yeti-core`, `yeti-coding`, `shotlisted`, `suggestarr`, `wardrobe`
    (that one by command: ENV-SETUP.md → wardrobe).
-   The model roles are in `litellm/config.yaml`; `yeti-private` and `yeti-embed` never fall back to the cloud.
+   The model roles are in `litellm/config.yaml`; `yeti-private`, `yeti-vision`, `yeti-embed`,
+   `wardrobe-vision` and `wardrobe-text` never go to the cloud. There is no `yeti-stt` or `yeti-tts`
+   model yet, so YETI's voice is off.
 5. Test it:
    ```bash
    curl -s http://localhost:4000/v1/chat/completions -H "Authorization: Bearer <a virtual key>" \
@@ -318,12 +350,13 @@ Your passwords now live on this box, so the nightly Postgres backup matters more
   Create a webhook in a private Discord channel and put its URL in `docker/ops/.env`. It never
   updates anything: read the release notes, then `docker compose pull && docker compose up -d`.
 - **Scrutiny** (`https://disks.<HOME_DOMAIN>`): SSD health. Check your drive name with
-  `lsblk -d -o NAME,MODEL,SIZE` and set `DISK_1` in `.env` (usually `/dev/nvme0`). When you add a
-  second SSD, uncomment its line in the compose file. For Discord alerts, fill `SCRUTINY_NOTIFY_URLS`.
+  `lsblk -d -o NAME,MODEL,SIZE` and set `DISK_1` in `.env` (usually `/dev/nvme0`). With the second
+  SSD in, uncomment the `/dev/nvme1` line in the compose file (a new disk can change which is
+  `nvme0`, so check with `lsblk`). For Discord alerts, fill `SCRUTINY_NOTIFY_URLS`.
 
 ## AdGuard Home: freeing port 53
 
-Fedora and Ubuntu run a local DNS stub on port 53, which blocks AdGuard. Turn the stub off
+Ubuntu (and Fedora) run a local DNS stub on port 53, which blocks AdGuard. Turn the stub off
 (the box keeps using its normal DNS servers):
 
 ```bash
@@ -351,6 +384,93 @@ devices on Tailscale, and nothing exposed to the internet.
    tick **Restrict to domain** and enter `home.<domain>`. Only those names go to AdGuard; the rest of
    your DNS is untouched. (To use AdGuard's ad blocking on all your devices, add it without the
    restriction later.)
+
+### YETI and Authentik from outside (Cloudflare Tunnel)
+
+YETI is `yeti.arnavbhattacharya.com`, and the household signs in at `auth.arnavbhattacharya.com`.
+Both are first-level names on purpose: Cloudflare's free certificate covers `*.arnavbhattacharya.com`
+only, so `yeti.home.…` would fail through the tunnel. In Cloudflare Zero Trust → the tunnel →
+Public Hostname:
+
+| Hostname | Service | Also set |
+|---|---|---|
+| `yeti.arnavbhattacharya.com` | `https://caddy:443` (never YETI itself) | Origin Server Name `yeti.arnavbhattacharya.com` |
+| `auth.arnavbhattacharya.com` | `http://authentik-server:9000` | |
+
+Inside the tailnet, that one YETI name must give the box's Tailscale address, so your own devices
+don't come in through the tunnel (where only the join pages work):
+
+1. AdGuard → Filters → DNS rewrites: `yeti.arnavbhattacharya.com` → the box's `100.x` address.
+2. Tailscale admin → DNS → Add nameserver → Custom → the same address, **Restrict to domain**
+   `yeti.arnavbhattacharya.com`.
+3. Check: `nslookup yeti.arnavbhattacharya.com` on a Tailscale device gives the `100.x` address. On
+   the home Wi-Fi with Tailscale off it must **not**. If it does (AdGuard is also the house's DNS),
+   delete the rewrite and add this under Filters → Custom filtering rules instead, which answers
+   tailnet clients only, then check both again:
+   `|yeti.arnavbhattacharya.com^$client=100.64.0.0/10,dnsrewrite=NOERROR;A;<box's 100.x address>`
+
+The rest of what YETI needs (database logins, its LiteLLM key, its `.env`) is in yeti-assistant's
+`docs/RUNBOOK.md`.
+
+## Backups to Google Drive (Backrest)
+
+Backrest runs restic, which encrypts everything before it leaves the box.
+
+1. **On the Mac**, make the rclone remote: `rclone config` → new remote `gdrive`, type Google Drive.
+   Then `rclone config show gdrive`, and paste that block into
+   `~/volumes/backrest/config/rclone.conf` on the box (`chmod 600`). It holds a token: never in git.
+2. `cd ~/homelab/docker/backrest && docker compose up -d`, then `https://backrest.<HOME_DOMAIN>`.
+   Create Backrest's own login (other containers on `homelab` can reach it without Authentik).
+3. **Add a repository:** URI `rclone:gdrive:homelab-restic`. Make a long password, and put it in
+   your password manager **and on the printed sheet**, never in this repo. Without it the backups
+   can't be read.
+4. **Add the two plans** (paths exactly as they are on the box; `~` is `/home/<you>`):
+
+| Plan | Paths | Excludes |
+|---|---|---|
+| `main` | `/mnt/data/backups/yeti`, `/mnt/data/backups/postgres`, `~/homelab`, `~/volumes`, `~/vault`, `~/data/immich/backups` | `~/volumes/postgres/data`, `~/volumes/immich/postgres` (raw databases; the dumps cover them), `~/volumes/models` (downloaded again), `~/volumes/jellyfin/cache`, `~/volumes/tdarr/logs`, `~/volumes/backrest/cache`, `~/volumes/backrest/restore`, `.partial-*` (YETI's unfinished dumps) |
+| `data` | `~/data/immich`, `~/data/nextcloud`, `~/data/paperless` | – |
+
+   Both: schedule cron `0 4 * * *` (after YETI's backup at 02:30, Immich's dump at 02:00 and the
+   Postgres dump at 03:30), retention **daily 7, weekly 4, monthly 6**. `data` is separate so you
+   can turn it off if Drive is too small.
+
+`docker/backrest/plans.yml` is the same list; `python3 scripts/check_backup_plan.py` fails if a
+compose file mounts a folder that is neither in a plan nor excluded there (run it after adding a
+stack). Restore to `/restore` in Backrest (`~/volumes/backrest/restore` on the box).
+
+**Not covered:** Docker named volumes (Seerr's settings, OmniRoute, Open WebUI, Grafana, Jellydash), and `~/projects` (push your code). SQLite databases under
+`~/volumes` are copied while their apps run.
+
+## Rebuilding the box
+
+Two disks: the 1 TB one holds Ubuntu, Docker, `~/homelab`, `~/volumes`, `~/vault`, `~/projects` and
+`/opt/yeti`; the 2 TB one (`/mnt/data`) holds `~/data`, the backups and the old system's copy.
+
+1. **On the old system** (Fedora), with the 2 TB disk in the second slot. Formatting is the only
+   step that destroys anything, so check the name with `lsblk` first:
+   ```bash
+   lsblk -o NAME,SIZE,MODEL,FSTYPE,MOUNTPOINTS          # the empty 2 TB disk, usually nvme1n1
+   sudo mkfs.ext4 -L data /dev/nvme1n1
+   sudo mkdir -p /mnt/data && sudo mount /dev/disk/by-label/data /mnt/data
+   sudo dnf install rsync age
+   ```
+2. Get the script without touching the running stacks (**don't `docker compose up` with these
+   files on Fedora**: the fixed addresses need the new network):
+   ```bash
+   cd ~/homelab && git fetch && git checkout origin/ubuntu-rebuild -- scripts/rebuild
+   ```
+3. `scripts/rebuild/backup.sh`: the long copy, while everything runs. Then
+   `scripts/rebuild/backup.sh --verify`.
+4. **On the day:** `scripts/rebuild/backup.sh --final` stops every stack, tops the copy up and starts
+   them again, so shut down soon afterwards: anything saved later is not in the backup. Verify again.
+   Copy `essentials-<date>.tar.age` to the Mac and Google Drive, and check it opens:
+   `age -d essentials-*.tar.age | tar -tzf - | head`.
+5. Install Ubuntu Server 26.04 on the **1 TB** disk (unplug the 2 TB one if the installer makes you
+   unsure which is which), with the same username. Turn on OpenSSH.
+6. From the Mac, run the playbook: `ansible/README.md`.
+
+Restoring refuses to go on if your user's UID or GID differ from Fedora's (`/mnt/data/rebuild/ids`).
 
 ## Home Assistant
 

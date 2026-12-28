@@ -199,6 +199,7 @@ services:
 
   mylar3:
     image: lscr.io/linuxserver/mylar3:latest
+    cap_drop: [NET_RAW]
     container_name: mylar3
     environment:
       <<: *lsio-env
@@ -214,6 +215,7 @@ services:
 
   bazarr:
     image: lscr.io/linuxserver/bazarr:latest
+    cap_drop: [NET_RAW]
     container_name: bazarr
     environment:
       <<: *lsio-env
@@ -229,6 +231,7 @@ services:
 
   seerr:
     image: ghcr.io/seerr-team/seerr:latest
+    cap_drop: [NET_RAW]
     container_name: seerr
     init: true
     environment:
@@ -316,6 +319,7 @@ services:
     # Fetches series details and covers for Kavita (MangaUpdates, AniList, ComicVine).
     # Settings: komf/application.yml. Port 8086 is for its browser extension and API.
     image: sndxr/komf:latest
+    cap_drop: [NET_RAW]
     container_name: komf
     environment:
       KOMF_KAVITA_BASE_URI: http://kavita:5000
@@ -352,6 +356,7 @@ services:
 
   suggestarr:
     image: ciuse99/suggestarr:latest
+    cap_drop: [NET_RAW]
     container_name: suggestarr
     environment:
       TZ: ${TZ:-Europe/Dublin}
@@ -370,6 +375,7 @@ services:
     # no progress) or crawls gets strikes; after enough strikes it's removed, its release is
     # blocklisted and the app searches for another one. The film/series request itself stays.
     image: ghcr.io/cleanuparr/cleanuparr:latest
+    cap_drop: [NET_RAW]
     container_name: cleanuparr
     environment:
       <<: *lsio-env
@@ -389,6 +395,7 @@ services:
     # files go to media/youtube-music as Artist/Year - Album/NN - Title.opus, tagged, with lyrics.
     # Playlists can be subscriptions, re-synced on the schedule below, so new songs come too.
     image: ghcr.io/guillevc/yubal:latest
+    cap_drop: [NET_RAW]
     container_name: yubal
     environment:
       PUID: ${PUID:-1000}
@@ -409,6 +416,7 @@ services:
 
   boxarr:
     image: ghcr.io/iongpt/boxarr:latest
+    cap_drop: [NET_RAW]
     container_name: boxarr
     environment:
       TZ: ${TZ:-Europe/Dublin}
@@ -422,6 +430,7 @@ services:
 
   blockbusterr:
     image: ghcr.io/mahcks/blockbusterr:v2.0.1
+    cap_drop: [NET_RAW]
     container_name: blockbusterr
     environment:
       TZ: ${TZ:-Europe/Dublin}
@@ -437,6 +446,7 @@ services:
     # Re-encodes files in place to save space. It changes your real files:
     # start with a library pointed at a test folder (see README) before the whole library.
     image: ghcr.io/haveagitgat/tdarr:latest
+    cap_drop: [NET_RAW]
     container_name: tdarr
     environment:
       <<: *lsio-env
@@ -497,6 +507,7 @@ services:
     # is allowed; the API keys stay inside this container. Not published on the host:
     # YETI reaches it as http://arr-readonly:8080 on the homelab network.
     image: nginx:alpine
+    cap_drop: [NET_RAW]
     container_name: arr-readonly
     environment:
       RADARR_API_KEY: ${RADARR_API_KEY:-}

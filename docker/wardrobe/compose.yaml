@@ -21,6 +21,7 @@ services:
   wardrobe-engine:
     build:
       context: ${WARDROBE_SRC:-${HOME}/projects/wardrobe-engine}
+    cap_drop: [NET_RAW]
     image: homelab/wardrobe-engine:local
     container_name: wardrobe-engine
     env_file: .env

@@ -14,6 +14,7 @@ services:
 
   nextcloud:
     image: lscr.io/linuxserver/nextcloud:latest
+    cap_drop: [NET_RAW]
     container_name: nextcloud
     environment:
       PUID: ${PUID:-1000}

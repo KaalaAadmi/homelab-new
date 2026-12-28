@@ -5,6 +5,7 @@ name: monitoring
 services:
   prometheus:
     image: prom/prometheus:latest
+    cap_drop: [NET_RAW]
     container_name: prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -15,10 +16,12 @@ services:
     # No published port: only reachable through https://prometheus.<HOME_DOMAIN> (Authentik login), via the homelab network.
     networks:
       - homelab
+      - monitoring               # cAdvisor is only here
     restart: unless-stopped
 
   grafana:
     image: grafana/grafana:latest
+    cap_drop: [NET_RAW]
     container_name: grafana
     environment:
       GF_LOG_LEVEL: info
@@ -44,6 +47,7 @@ services:
 
   node-exporter:
     image: prom/node-exporter:latest
+    cap_drop: [NET_RAW]
     container_name: node-exporter
     command:
       - --path.procfs=/host/proc
@@ -74,8 +78,9 @@ services:
       - /dev/disk/:/dev/disk:ro
     ports:
       - 8282:8080
+    # Not on homelab: privileged means it keeps NET_RAW whatever we drop (scripts/check_net_raw.py)
     networks:
-      - homelab
+      - monitoring
     restart: unless-stopped
 
 volumes:
@@ -83,5 +88,6 @@ volumes:
   grafana-data:
 
 networks:
+  monitoring: {}
   homelab:
     external: true

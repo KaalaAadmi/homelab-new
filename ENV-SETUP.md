@@ -65,7 +65,7 @@ paste in a few keys, run it again to see what's left.
 
 | Variable | Value | |
 |---|---|---|
-| `TZ`, `APPDATA`, `BACKUP_DIR` | `Europe/Dublin`, `${HOME}/volumes`, `${HOME}/volumes/postgres-backups` | leave |
+| `TZ`, `APPDATA`, `BACKUP_DIR` | `Europe/Dublin`, `${HOME}/volumes`, `/mnt/data/backups/postgres` | leave |
 | `POSTGRES_PASSWORD` | random, 24 letters and digits | auto |
 | `AUTHENTIK_DB_PASSWORD` … `YETI_DB_PASSWORD` (17 lines, including Sherpa, Paperless, Mealie, ShotListed, Wardrobe and `YETI_DEV_DB_PASSWORD`) | one random password each; the script copies each one into its app's `.env` | auto |
 
@@ -78,6 +78,7 @@ paste in a few keys, run it again to see what's left.
 | `HOME_DOMAIN` | your domain for local names, e.g. `home.arnavbhattacharya.com` | domain |
 | `ACME_EMAIL` | your email (Let's Encrypt writes to it about expiring certificates) | domain |
 | `CLOUDFLARE_API_TOKEN` | the DNS-edit token | you |
+| `YETI_DOMAIN`, `YETI_TUNNEL_ADDRESS` | optional; the compose file's defaults are `arnavbhattacharya.com` and `172.20.0.3` | leave |
 
 ## cloudflared
 
@@ -379,6 +380,11 @@ curl -s http://localhost:4000/key/generate -H "Authorization: Bearer $LITELLM_MA
   -H 'Content-Type: application/json' \
   -d '{"key_alias":"wardrobe","models":["wardrobe-vision","wardrobe-text","wardrobe-review"],"max_budget":5}' | jq -r .key
 ```
+
+## backrest
+
+No `.env`. The rclone config goes in `~/volumes/backrest/config/rclone.conf`, and the repository
+password in your password manager (README → Backups to Google Drive).
 
 ## ops (Dozzle, Diun)
 

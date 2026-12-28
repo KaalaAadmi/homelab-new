@@ -9,6 +9,7 @@ x-kan-db: &kan-db
 services:
   migrate:
     image: ghcr.io/kanbn/kan-migrate:latest
+    cap_drop: [NET_RAW]
     environment:
       <<: *kan-db
     networks:
@@ -17,6 +18,7 @@ services:
 
   web:
     image: ghcr.io/kanbn/kan:latest
+    cap_drop: [NET_RAW]
     container_name: kan
     environment:
       <<: *kan-db

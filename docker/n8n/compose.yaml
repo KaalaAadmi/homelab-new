@@ -11,6 +11,7 @@ name: n8n
 services:
   n8n:
     image: docker.n8n.io/n8nio/n8n:latest
+    cap_drop: [NET_RAW]
     container_name: n8n
     environment:
       DB_TYPE: postgresdb

@@ -99,6 +99,7 @@ services:
 
   zigbee2mqtt:
     image: ghcr.io/koenkk/zigbee2mqtt:latest
+    cap_drop: [NET_RAW]
     container_name: zigbee2mqtt
     profiles: [zigbee]                 # only starts with --profile zigbee (needs the dongle)
     environment:
