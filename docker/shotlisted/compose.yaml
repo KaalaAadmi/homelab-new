@@ -23,6 +23,7 @@ services:
       args:
         # public by design: it is baked into the browser code
         NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?set NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY in .env}
+    cap_drop: [NET_RAW]
     image: homelab/shotlisted-web:local
     container_name: shotlisted-web
     env_file: .env
@@ -43,6 +44,7 @@ services:
     build:
       context: ${SHOTLISTED_SRC:-${HOME}/projects/shot-listed}
       dockerfile: pipeline/Dockerfile
+    cap_drop: [NET_RAW]
     image: homelab/shotlisted-worker:local
     container_name: shotlisted-worker
     env_file: .env

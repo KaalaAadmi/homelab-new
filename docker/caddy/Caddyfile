@@ -1,5 +1,17 @@
 {
 	email {$ACME_EMAIL}
+
+	# Error logs keep the query string even without an access log: never log YETI's sign-in code
+	# or live-stream ticket (yeti-assistant: deploy/HOMELAB-CHANGES.md)
+	log default {
+		format filter {
+			request>uri query {
+				delete code
+				delete state
+				delete ticket
+			}
+		}
+	}
 }
 
 (proxy) {
@@ -264,6 +276,10 @@
 	handle @logs {
 		import protected_container dozzle:8080
 	}
+	@backrest host backrest.{$HOME_DOMAIN}
+	handle @backrest {
+		import protected_container backrest:9898
+	}
 	@disks host disks.{$HOME_DOMAIN}
 	handle @disks {
 		import protected_container scrutiny:8080
@@ -284,5 +300,40 @@
 	# Anything else: refuse
 	handle {
 		abort
+	}
+}
+
+# YETI's site, from yeti-assistant's deploy/caddy/yeti.caddy. No `log` here: access logs would keep
+# the sign-in code from the query. No `trusted_proxies`: core believes only what Caddy writes.
+yeti.{$YETI_DOMAIN} {
+	# Its own certificate: this name is not under the wildcard above
+	tls {
+		dns cloudflare {$CLOUDFLARE_API_TOKEN}
+		resolvers 1.1.1.1
+	}
+
+	# Through the Cloudflare Tunnel: core's API, which applies its own list (core/yeti/network.py),
+	# and of the web app only the pages the tunnel is for (Q93). Anything else is not there.
+	@tunnel remote_ip {$YETI_TUNNEL_ADDRESS}
+	handle @tunnel {
+		@api path /v1/*
+		handle @api {
+			reverse_proxy yeti-box:8000
+		}
+		@page path /join /auth /connect/google /export /_next/static/*
+		handle @page {
+			reverse_proxy yeti-web:3000
+		}
+		handle {
+			respond 404
+		}
+	}
+
+	# Everyone else (the tailnet and the home network): core refuses what isn't theirs.
+	handle /v1/* {
+		reverse_proxy yeti-box:8000
+	}
+	handle {
+		reverse_proxy yeti-web:3000
 	}
 }

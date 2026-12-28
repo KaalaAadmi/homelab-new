@@ -1,0 +1,50 @@
+---
+# One tag per stack (the names in scripts/rebuild/stacks.txt, in that order), or "stacks" for all.
+- name: Say that stacks are skipped in check mode
+  ansible.builtin.debug:
+    msg: "stacks are skipped in check mode"
+  when: ansible_check_mode
+  tags: [always]
+
+- name: Bring up the chosen stacks
+  when: not ansible_check_mode and stacks_chosen | length > 0
+  become: true
+  become_user: "{{ box_user }}"
+  tags: [always]
+  vars:
+    stacks_all: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../scripts/rebuild/stacks.txt').splitlines() | reject('match', '^\\s*(#|$)') }}"
+    stacks_chosen: >-
+      {{ (stacks_all if ('all' in ansible_run_tags or 'stacks' in ansible_run_tags)
+         else stacks_all | select('in', ansible_run_tags) | list) | reject('in', ansible_skip_tags) | list }}
+  block:
+    # A restored ~/homelab is the old system's commit until you update it
+    - name: Check that the box's checkout is the one for Ubuntu
+      ansible.builtin.stat:
+        path: "{{ box_home }}/homelab/docker/backrest/compose.yaml"
+      register: stacks_repo
+
+    - name: Stop if it is not
+      ansible.builtin.assert:
+        that: stacks_repo.stat.exists
+        fail_msg: "Update {{ box_home }}/homelab first (git fetch && git checkout ubuntu-rebuild, or main once merged)."
+
+    # Docker would create these as root, and the apps run as the user
+    - name: Make the folders the apps expect
+      ansible.builtin.shell: |
+        mkdir -p ~/volumes/{n8n,suwayomi,recyclarr,diun,vaultwarden,shotlisted,wardrobe,models} ~/volumes/opengym/data \
+          ~/volumes/livesync-bridge/dat ~/vault ~/projects ~/data/{tdarr-cache,nextcloud,immich,paperless} \
+          ~/data/{torrents,media}/{movies,tv,anime,music,comics,books,audiobooks} ~/data/media/{podcasts,manga}
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Bring up each stack
+      ansible.builtin.include_tasks:
+        file: up.yml
+        apply:
+          tags: [always]
+          become: true
+          become_user: "{{ box_user }}"
+      loop: "{{ stacks_chosen }}"
+      loop_control:
+        loop_var: stack

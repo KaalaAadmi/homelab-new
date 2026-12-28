@@ -1,0 +1,31 @@
+---
+# AdGuard needs port 53, which systemd-resolved's stub holds (README.md in the repo root)
+- name: Make the resolved drop-in folder
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    mode: "0755"
+
+- name: Turn the DNS stub off
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/adguardhome.conf
+    content: |
+      [Resolve]
+      DNSStubListener=no
+    mode: "0644"
+  notify: Restart resolved
+
+- name: Point resolv.conf at the real DNS servers
+  ansible.builtin.file:
+    src: /run/systemd/resolve/resolv.conf
+    dest: /etc/resolv.conf
+    state: link
+    force: true
+
+- name: Restart now
+  ansible.builtin.meta: flush_handlers
+
+- name: Check that names still resolve
+  ansible.builtin.command: getent hosts github.com
+  changed_when: false
+  check_mode: false

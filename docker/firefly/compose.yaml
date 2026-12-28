@@ -7,6 +7,7 @@ name: firefly
 services:
   app:
     image: fireflyiii/core:latest
+    cap_drop: [NET_RAW]
     container_name: firefly_iii_core
     hostname: app
     env_file: .env

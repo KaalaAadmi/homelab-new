@@ -1,0 +1,87 @@
+---
+- name: Clone the repo if nothing restored it
+  ansible.builtin.include_role:
+    name: clone
+  vars:
+    clone_url: "{{ homelab_repo }}"
+    clone_ref: "{{ homelab_ref }}"
+    clone_dest: "{{ box_home }}/homelab"
+    clone_user: "{{ box_user }}"
+
+- name: Keep the user's services running without a login
+  ansible.builtin.command: loginctl enable-linger {{ box_user }}
+  args:
+    creates: "/var/lib/systemd/linger/{{ box_user }}"
+
+- name: Make the folders for the units and the vault
+  ansible.builtin.file:
+    path: "{{ box_home }}/{{ item }}"
+    state: directory
+    mode: u+rwx
+  become: true
+  become_user: "{{ box_user }}"
+  loop: [vault, .config/systemd/user]
+
+- name: Install the Postgres backup units
+  ansible.builtin.copy:
+    dest: "{{ box_home }}/.config/systemd/user/{{ item.name }}"
+    content: "{{ item.content }}"
+    mode: "0644"
+  become: true
+  become_user: "{{ box_user }}"
+  register: user_timers_postgres
+  loop:
+    - name: postgres-backup.service
+      content: |
+        [Service]
+        Type=oneshot
+        Environment=BACKUP_DIR=/mnt/data/backups/postgres
+        ExecStart=%h/homelab/docker/postgres/backup.sh
+    - name: postgres-backup.timer
+      content: |
+        [Timer]
+        OnCalendar=*-*-* 03:30
+        Persistent=true
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install the vault-git units
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../host/vault-git/{{ item }}"
+    dest: "{{ box_home }}/.config/systemd/user/{{ item }}"
+    mode: "0644"
+  become: true
+  become_user: "{{ box_user }}"
+  register: user_timers_vault
+  loop: [vault-git.service, vault-git.timer]
+
+# The postgres container mounts BACKUP_DIR from its .env; the timer's variable cannot move it
+- name: See whether the postgres settings exist
+  ansible.builtin.stat:
+    path: "{{ box_home }}/homelab/docker/postgres/.env"
+  register: user_timers_env
+
+- name: Send the dumps to the data disk
+  ansible.builtin.lineinfile:
+    path: "{{ box_home }}/homelab/docker/postgres/.env"
+    regexp: '^BACKUP_DIR='
+    line: BACKUP_DIR=/mnt/data/backups/postgres
+  become: true
+  become_user: "{{ box_user }}"
+  when: user_timers_env.stat.exists
+
+- name: Turn the timers on
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true
+  become_user: "{{ box_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][box_user][1] }}"
+  loop: [postgres-backup.timer, vault-git.timer]
+  when: not (ansible_check_mode and (user_timers_postgres is changed or user_timers_vault is changed))

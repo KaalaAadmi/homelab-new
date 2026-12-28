@@ -1,0 +1,52 @@
+---
+# Created only when missing. A network with other settings stops the play: nothing is removed.
+- name: Look for Docker
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: networks_docker
+
+- name: Say that networks cannot be checked yet
+  ansible.builtin.debug:
+    msg: "Docker is not installed yet: check mode cannot look at the networks"
+  when: not networks_docker.stat.exists
+
+- name: Create and check the networks
+  when: networks_docker.stat.exists
+  vars:
+    networks_wanted:
+      - {name: homelab, internal: false, subnet: "{{ homelab_subnet }}", range: "{{ homelab_ip_range }}"}
+      - {name: db, internal: false}
+      - {name: yeti-memory, internal: true}
+  block:
+    - name: Look at the networks
+      community.docker.docker_network_info:
+        name: "{{ item.name }}"
+      loop: "{{ networks_wanted }}"
+      register: networks_found
+
+    - name: Stop if one has the wrong settings
+      ansible.builtin.assert:
+        that:
+          - item.network.Internal == item.item.internal
+          - item.item.subnet is not defined or item.network.IPAM.Config[0].Subnet == item.item.subnet
+          - item.item.subnet is not defined or item.network.IPAM.Config[0].IPRange | default('') == item.item.range
+        fail_msg: >-
+          The Docker network {{ item.item.name }} exists with other settings
+          ({{ item.network.IPAM.Config }}, internal={{ item.network.Internal }}). Stop its containers,
+          remove it yourself and run again.
+      loop: "{{ networks_found.results | selectattr('exists') }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+
+    - name: Create the missing ones
+      ansible.builtin.command:
+        argv: >-
+          {{ ['docker', 'network', 'create']
+             + (['--internal'] if item.item.internal else [])
+             + (['--subnet', item.item.subnet, '--ip-range', item.item.range,
+                 '--gateway', item.item.subnet | regex_replace('\.\d+/\d+$', '.1')] if item.item.subnet is defined else [])
+             + [item.item.name] }}
+      loop: "{{ networks_found.results | rejectattr('exists') }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      changed_when: true

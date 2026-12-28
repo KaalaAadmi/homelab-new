@@ -10,6 +10,7 @@ name: postgres
 services:
   postgres:
     image: pgvector/pgvector:pg17
+    cap_drop: [NET_RAW]
     container_name: postgres
     env_file: .env          # the *_DB_PASSWORD lines are read by init/10-app-databases.sh
     environment:
@@ -20,7 +21,7 @@ services:
     volumes:
       - ${APPDATA:-${HOME}/volumes}/postgres/data:/var/lib/postgresql/data:Z
       - ./init:/docker-entrypoint-initdb.d:ro,z
-      - ${BACKUP_DIR:-${HOME}/volumes/postgres-backups}:/backups:Z
+      - ${BACKUP_DIR:-/mnt/data/backups/postgres}:/backups:Z
     shm_size: 256mb
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
@@ -29,8 +30,11 @@ services:
       retries: 5
     networks:
       - db
+      - yeti-memory          # YETI's Hindsight and backup job reach it here as "postgres"
     restart: unless-stopped
 
 networks:
   db:
     external: true
+  yeti-memory:
+    external: true           # docker network create --internal yeti-memory

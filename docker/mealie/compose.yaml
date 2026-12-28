@@ -6,6 +6,7 @@ name: mealie
 services:
   mealie:
     image: ghcr.io/mealie-recipes/mealie:latest
+    cap_drop: [NET_RAW]
     container_name: mealie
     environment:
       TZ: ${TZ:-Europe/Dublin}

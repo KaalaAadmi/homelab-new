@@ -6,6 +6,7 @@ name: miniflux
 services:
   miniflux:
     image: miniflux/miniflux:latest
+    cap_drop: [NET_RAW]
     container_name: miniflux
     environment:
       DATABASE_URL: postgres://miniflux:${DB_PASSWORD:?set DB_PASSWORD in .env}@postgres/miniflux?sslmode=disable

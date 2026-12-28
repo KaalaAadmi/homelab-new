@@ -1,5 +1,6 @@
 #!/bin/bash
-# Dumps every app database to ~/volumes/postgres-backups/<db>-<date>.dump and keeps 14 days.
+# Dumps every app database to BACKUP_DIR (.env; /mnt/data/backups/postgres) as <db>-<date>.dump and
+# keeps 14 days.
 # Run it by hand, or nightly with the systemd timer in the README.
 #
 # If BACKUP_PUSH_URL is set in this folder's .env, it also checks in with an Uptime Kuma Push

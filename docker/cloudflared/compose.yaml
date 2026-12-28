@@ -7,12 +7,14 @@ name: cloudflared
 services:
   cloudflared:
     image: cloudflare/cloudflared:latest
+    cap_drop: [NET_RAW]
     container_name: cloudflared
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
     networks:
-      - homelab
+      homelab:
+        ipv4_address: 172.20.0.3     # how Caddy tells tunnel visitors apart (172.20.0.4: YETI's bot)
     restart: unless-stopped
 
 networks:

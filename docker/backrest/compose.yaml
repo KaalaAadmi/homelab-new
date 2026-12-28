@@ -1,0 +1,46 @@
+# Backrest: restic backups to Google Drive through rclone. https://backrest.<HOME_DOMAIN>, behind the
+# Authentik login and its own. No published port. Every source is mounted read-only at its own path,
+# so the paths in the UI are the paths on the box. Plans: plans.yml and README -> Backups.
+#
+# rclone: make the "gdrive" remote on the Mac, then paste its config into
+# ~/volumes/backrest/config/rclone.conf on the box (never into the repo).
+
+name: backrest
+
+services:
+  backrest:
+    image: ghcr.io/garethgeorge/backrest:latest
+    container_name: backrest
+    hostname: k8plus            # restic records it on every snapshot
+    environment:
+      TZ: ${TZ:-Europe/Dublin}
+      BACKREST_DATA: /data
+      BACKREST_CONFIG: /config/config.json
+      XDG_CACHE_HOME: /cache
+      RCLONE_CONFIG: /config/rclone.conf
+    volumes:
+      - ${APPDATA:-${HOME}/volumes}/backrest/data:/data
+      - ${APPDATA:-${HOME}/volumes}/backrest/config:/config
+      - ${APPDATA:-${HOME}/volumes}/backrest/cache:/cache
+      - ${APPDATA:-${HOME}/volumes}/backrest/restore:/restore
+      - /mnt/data/backups/yeti:/mnt/data/backups/yeti:ro
+      - /mnt/data/backups/postgres:/mnt/data/backups/postgres:ro
+      - /mnt/data/backups/sqlite:/mnt/data/backups/sqlite:ro
+      - /mnt/data/backups/volumes:/mnt/data/backups/volumes:ro
+      - ${HOME}/homelab:${HOME}/homelab:ro
+      - ${APPDATA:-${HOME}/volumes}:${HOME}/volumes:ro
+      - ${HOME}/vault:${HOME}/vault:ro
+      - ${DATA:-${HOME}/data}/immich:${HOME}/data/immich:ro
+      - ${DATA:-${HOME}/data}/nextcloud:${HOME}/data/nextcloud:ro
+      - ${DATA:-${HOME}/data}/paperless:${HOME}/data/paperless:ro
+    cap_drop: [NET_RAW]
+    security_opt:
+      - no-new-privileges:true
+      - label=disable           # SELinux (Fedora): read the folders without relabelling them
+    networks:
+      - homelab                 # Caddy reaches backrest:9898
+    restart: unless-stopped
+
+networks:
+  homelab:
+    external: true

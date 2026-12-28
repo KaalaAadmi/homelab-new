@@ -1,0 +1,47 @@
+# What Backrest backs up. You type these paths into Backrest's UI (README -> Backups to Google
+# Drive); scripts/check_backup_plan.py reads this file and fails if a mounted folder is missing here.
+
+plans:
+  main:
+    paths:
+      - /mnt/data/backups/yeti
+      - /mnt/data/backups/postgres
+      - /mnt/data/backups/sqlite    # SQLite's own copies (host/nightly-copies): restore from these
+      - /mnt/data/backups/volumes   # one tar per Docker named volume
+      - ~/homelab            # the repo and every stack's .env (restic encrypts them)
+      - ~/volumes
+      - ~/vault
+      - ~/data/immich/backups   # Immich's own nightly database dumps
+  data:                       # its own plan, so it can be turned off if Drive is too small
+    paths:
+      - ~/data/immich
+      - ~/data/nextcloud
+      - ~/data/paperless
+
+# The main plan's "Excludes"
+excludes:
+  /mnt/data/backups/yeti/.partial-*: YETI's unfinished dumps
+  ~/volumes/postgres/data: raw database files; /mnt/data/backups/postgres holds the dumps
+  ~/volumes/immich/postgres: raw database files; Immich's dumps are in ~/data/immich/backups
+  ~/volumes/models: model files, downloaded again from Hugging Face
+  ~/volumes/jellyfin/cache: Jellyfin's cache, rebuilt by itself
+  ~/volumes/tdarr/logs: logs only
+  ~/volumes/backrest/cache: restic's cache
+  ~/volumes/backrest/restore: where you restore files to
+
+# Mounted by a container, deliberately in no plan. "/**" also covers everything inside.
+excluded_folders:
+  ~/data: the whole tree, for the apps; the irreplaceable parts are in the data plan
+  ~/data/media/**: films, TV, music, books; can be downloaded again
+  ~/data/tdarr-cache/**: scratch space
+  ~/projects/**: code, kept on GitHub
+  /: node-exporter and cAdvisor read the whole system
+  /etc/localtime: from the operating system
+  /proc: kernel
+  /sys/**: kernel
+  /dev/disk: kernel
+  /run/dbus: runtime socket
+  /run/udev: runtime
+  /var/run: runtime
+  /var/run/docker.sock: the Docker socket
+  /var/lib/docker: images and named volumes; the volumes are backed up as the tars in /mnt/data/backups/volumes

@@ -1,0 +1,50 @@
+---
+# The package starts tailscaled, so an old identity has to be in place before it is installed
+- name: Look for the backed-up identity
+  ansible.builtin.stat:
+    path: "{{ restore_from }}/tailscale/tailscaled.state"
+  register: tailscale_saved
+  when: restore_from | length > 0
+
+- name: Make Tailscale's state folder
+  ansible.builtin.file:
+    path: /var/lib/tailscale
+    state: directory
+    mode: "0700"
+
+- name: Put the old identity back
+  ansible.builtin.copy:
+    src: "{{ restore_from }}/tailscale/tailscaled.state"
+    dest: /var/lib/tailscale/tailscaled.state
+    remote_src: true
+    force: false
+    mode: "0600"
+  when: tailscale_saved.stat.exists | default(false)
+
+- name: Add Tailscale's apt repository
+  ansible.builtin.deb822_repository:
+    name: tailscale
+    types: deb
+    uris: https://pkgs.tailscale.com/stable/ubuntu
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: main
+    signed_by: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
+  register: tailscale_repo
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    update_cache: true   # always: after a failed refresh the new repository would look empty
+  when: not (ansible_check_mode and tailscale_repo is changed)
+
+- name: See whether it is logged in
+  ansible.builtin.command: tailscale status
+  register: tailscale_status
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Say how to log in
+  ansible.builtin.debug:
+    msg: "Not logged in. On the box: sudo tailscale up --advertise-tags=tag:k8plus"
+  when: tailscale_status.rc != 0

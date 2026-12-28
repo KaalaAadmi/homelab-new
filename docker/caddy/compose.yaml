@@ -10,12 +10,16 @@ name: caddy
 services:
   caddy:
     build: .
+    cap_drop: [NET_RAW]
     image: homelab-caddy:local
     container_name: caddy
     environment:
       HOME_DOMAIN: ${HOME_DOMAIN:?set HOME_DOMAIN in .env}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN in .env}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      # YETI's site, yeti.<YETI_DOMAIN>; the tunnel address is cloudflared's fixed one
+      YETI_DOMAIN: ${YETI_DOMAIN:-arnavbhattacharya.com}
+      YETI_TUNNEL_ADDRESS: ${YETI_TUNNEL_ADDRESS:-172.20.0.3}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
       - ${APPDATA:-${HOME}/volumes}/caddy/data:/data:Z
@@ -27,7 +31,8 @@ services:
       - 443:443
       - 443:443/udp
     networks:
-      - homelab
+      homelab:
+        ipv4_address: 172.20.0.2     # YETI believes X-Forwarded-For from this address only
     restart: unless-stopped
 
 networks:

@@ -6,6 +6,7 @@ name: dashboard
 services:
   glance:
     image: glanceapp/glance:latest
+    cap_drop: [NET_RAW]
     container_name: glance
     env_file: .env
     volumes:

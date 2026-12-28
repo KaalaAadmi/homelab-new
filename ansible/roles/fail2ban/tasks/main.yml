@@ -1,0 +1,45 @@
+---
+- name: Install fail2ban
+  ansible.builtin.apt:
+    name: fail2ban
+
+- name: Install the Vaultwarden filters
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../host/fail2ban/filter.d/{{ item }}"
+    dest: "/etc/fail2ban/filter.d/{{ item }}"
+    mode: "0644"
+  loop: [vaultwarden.conf, vaultwarden-admin.conf]
+  notify: Restart fail2ban
+
+- name: Install the jails
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../host/fail2ban/jail.d/homelab.local') | replace('/home/YOUR_USER', box_home) }}\n"
+    dest: /etc/fail2ban/jail.d/homelab.local
+    mode: "0644"
+  notify: Restart fail2ban
+
+# fail2ban does not start when a log it watches is missing
+- name: Make Vaultwarden's folder
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: u+rwx
+  become: true
+  become_user: "{{ box_user }}"
+  loop:
+    - "{{ box_home }}/volumes"
+    - "{{ box_home }}/volumes/vaultwarden"
+
+- name: Make sure the log file exists
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ box_home }}/volumes/vaultwarden/vaultwarden.log"
+    force: false
+    mode: "0644"
+
+- name: Start fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    enabled: true
+    state: started
+  when: not ansible_check_mode

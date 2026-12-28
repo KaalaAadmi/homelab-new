@@ -13,6 +13,7 @@ name: ai
 services:
   litellm:
     image: ghcr.io/berriai/litellm:main-stable
+    cap_drop: [NET_RAW]
     container_name: litellm
     command: ["--config", "/app/litellm/config.yaml", "--port", "4000"]
     environment:
@@ -35,6 +36,7 @@ services:
       - ai
       - db
       - homelab
+      - yeti-memory          # YETI's Hindsight reaches it here as "litellm"
     restart: unless-stopped
 
   omniroute:
@@ -79,6 +81,7 @@ services:
 
   searxng:
     image: searxng/searxng:latest
+    cap_drop: [NET_RAW]
     container_name: searxng
     environment:
       SEARXNG_BASE_URL: ${SEARXNG_BASE_URL:-http://localhost:8089/}
@@ -96,6 +99,7 @@ services:
   # OpenAI-compatible endpoint once YETI runs. Its own login; the first account becomes admin.
   open-webui:
     image: ghcr.io/open-webui/open-webui:main
+    cap_drop: [NET_RAW]
     container_name: open-webui
     environment:
       OPENAI_API_BASE_URL: ${OPENWEBUI_API_BASE_URL:-http://litellm:4000/v1}
@@ -123,3 +127,5 @@ networks:
     external: true
   homelab:
     external: true
+  yeti-memory:
+    external: true           # docker network create --internal yeti-memory

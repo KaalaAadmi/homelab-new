@@ -1,0 +1,83 @@
+---
+- name: Install ufw
+  ansible.builtin.apt:
+    name: [ufw, iptables]
+
+- name: Read where this SSH session comes from
+  ansible.builtin.command: printenv SSH_CONNECTION
+  register: firewall_ssh
+  become: false
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Enabling ufw with the wrong home_lan_cidr would cut off the next connection
+- name: Refuse to lock this session out
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import ipaddress, sys
+        client = ipaddress.ip_address(sys.argv[1].split('%')[0])
+        ok = client.is_loopback or any(client in ipaddress.ip_network(n) for n in sys.argv[2:]
+                                       if ipaddress.ip_network(n).version == client.version)
+        sys.exit(0 if ok else f"You are connected from {client}, which is not in home_lan_cidr or Tailscale")
+      # nothing to read means nothing to trust: an unknown origin fails, except a run on the box itself
+      - "{{ (firewall_ssh.stdout.split() + [(ansible_connection == 'local') | ternary('127.0.0.1', '0.0.0.0')])[0] }}"
+      - "{{ home_lan_cidr }}"
+      - 100.64.0.0/10
+      - fd7a:115c:a1e0::/48
+  changed_when: false
+  check_mode: false
+
+# Tailscale first, so nobody is locked out
+- name: Allow everything from Tailscale
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: tailscale0
+
+- name: Allow the home network what the README lists
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ home_lan_cidr }}"
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+  loop:
+    - {port: 22, proto: tcp}      # SSH
+    - {port: 8123, proto: tcp}    # Home Assistant
+    - {port: 5353, proto: udp}    # mDNS
+    - {port: 5540, proto: udp}    # Matter
+    - {port: 8097, proto: tcp}    # Music Assistant
+
+- name: Deny other incoming traffic
+  community.general.ufw:
+    direction: "{{ item.direction }}"
+    default: "{{ item.policy }}"
+  loop:
+    - {direction: incoming, policy: deny}
+    - {direction: outgoing, policy: allow}
+
+- name: Turn ufw on
+  community.general.ufw:
+    state: enabled
+
+- name: Install the DOCKER-USER rules
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../host/firewall/{{ item.file }}"
+    dest: "{{ item.dest }}/{{ item.file }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {file: docker-user-firewall.sh, dest: /usr/local/sbin, mode: "0755"}
+    - {file: docker-user-firewall.service, dest: /etc/systemd/system, mode: "0644"}
+  register: firewall_files
+  notify: Apply the Docker rules
+
+- name: Run them at every boot and Docker restart
+  ansible.builtin.systemd_service:
+    name: docker-user-firewall
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and firewall_files is changed)

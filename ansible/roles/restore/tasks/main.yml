@@ -1,0 +1,75 @@
+---
+# Only with restore_from, and only into empty places. A marker per item records what was done,
+# so a second run changes nothing and an interrupted one carries on.
+- name: Say that restore is skipped in check mode
+  ansible.builtin.debug:
+    msg: "restore is skipped in check mode"
+  when: ansible_check_mode and restore_from | length > 0
+
+- name: Restore
+  when: restore_from | length > 0 and not ansible_check_mode
+  block:
+    - name: Read the old user and group ids
+      ansible.builtin.slurp:
+        src: "{{ restore_from }}/ids"
+      register: restore_ids
+
+    - name: Stop if this user's ids differ from the old system's
+      ansible.builtin.assert:
+        that: >-
+          (restore_ids.content | b64decode).split()[:2] ==
+          [ansible_facts['getent_passwd'][box_user][1], ansible_facts['getent_passwd'][box_user][2]]
+        fail_msg: >-
+          The old system had UID/GID {{ (restore_ids.content | b64decode).split()[:2] | join('/') }},
+          this one {{ ansible_facts['getent_passwd'][box_user][1:3] | join('/') }}. Files would belong to
+          the wrong user: nothing was restored.
+
+    - name: Make the marker folder
+      ansible.builtin.file:
+        path: /var/lib/homelab-restore
+        state: directory
+        mode: "0700"
+
+    - name: Make the parents of the systemd user folder
+      ansible.builtin.file:
+        path: "{{ box_home }}/{{ item }}"
+        state: directory
+        owner: "{{ box_user }}"
+        group: "{{ box_user }}"
+        mode: u+rwx
+      loop: [.config, .config/systemd]
+
+    - name: Copy the folders back
+      ansible.builtin.include_tasks: folder.yml
+      loop: [homelab, volumes, vault, projects, .config/systemd/user]
+      loop_control:
+        loop_var: folder
+
+    - name: Read the list of named volumes
+      ansible.builtin.slurp:
+        src: "{{ restore_from }}/volumes/volumes.tsv"
+      register: restore_volumes
+
+    - name: Re-create the named volumes
+      ansible.builtin.include_tasks: volume.yml
+      loop: "{{ (restore_volumes.content | b64decode).splitlines() }}"
+      loop_control:
+        loop_var: line
+
+    - name: Find the old SSH host keys
+      ansible.builtin.find:
+        paths: "{{ restore_from }}/etc/ssh"
+        patterns: "ssh_host_*"
+      register: restore_keys
+      when: restore_ssh_host_keys | bool
+
+    - name: Put the old SSH host keys back
+      ansible.builtin.copy:
+        src: "{{ item.path }}"
+        dest: "/etc/ssh/{{ item.path | basename }}"
+        remote_src: true
+        mode: "{{ '0644' if item.path.endswith('.pub') else '0600' }}"
+      loop: "{{ restore_keys.files | default([]) }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      notify: Restart SSH

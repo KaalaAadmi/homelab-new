@@ -1,0 +1,48 @@
+---
+# 03:45, as root: SQLite's own backup of every database, then every named volume as a tar.
+# The scripts are installed from this checkout, not from ~/homelab, which may be an old one.
+- name: Make the scripts' folder
+  ansible.builtin.file:
+    path: /usr/local/lib/homelab-nightly
+    state: directory
+    mode: "0755"
+
+- name: Install the scripts
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../host/nightly-copies/{{ item }}"
+    dest: "/usr/local/lib/homelab-nightly/{{ item }}"
+    mode: "0755"
+  loop: [run.sh, sqlite-copy.py, export-volumes.sh]
+
+- name: Install the service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nightly-copies.service
+    content: |
+      [Unit]
+      Description=SQLite copies and named-volume exports
+      Wants=docker.service
+      After=docker.service
+      RequiresMountsFor=/mnt/data
+
+      [Service]
+      Type=oneshot
+      Environment=VOLUMES_DIR={{ box_home }}/volumes
+      Environment=PUSH_ENV={{ box_home }}/homelab/docker/postgres/.env
+      ExecStart=/usr/local/lib/homelab-nightly/run.sh
+    mode: "0644"
+  register: nightly_copies_service
+
+- name: Install the timer
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../host/nightly-copies/nightly-copies.timer"
+    dest: /etc/systemd/system/nightly-copies.timer
+    mode: "0644"
+  register: nightly_copies_timer
+
+- name: Turn the timer on
+  ansible.builtin.systemd_service:
+    name: nightly-copies.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ nightly_copies_service is changed or nightly_copies_timer is changed }}"
+  when: not (ansible_check_mode and nightly_copies_timer is changed)

@@ -10,6 +10,9 @@ PartOf=docker.service
 Type=oneshot
 ExecStart=/usr/local/sbin/docker-user-firewall.sh
 RemainAfterExit=yes
+# Wi-Fi can come up after Docker: without a retry a boot with no default route leaves every port open
+Restart=on-failure
+RestartSec=10
 
 [Install]
 WantedBy=docker.service
