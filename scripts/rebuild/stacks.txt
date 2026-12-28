@@ -1,0 +1,35 @@
+# The order stacks start in (README -> Start a stack). backup.sh --final stops them in reverse,
+# and ansible/roles/stacks brings them up in this order (keep its task list the same).
+adguard
+caddy
+postgres
+monitoring
+dashboard
+portainer
+media
+homeassistant
+ai
+authentik
+nextcloud
+firefly
+immich
+miniflux
+speedtest-tracker
+uptime-kuma
+kan
+paperless
+mealie
+convertx
+shotlisted
+wardrobe
+n8n
+opengym
+neohabit
+code-server
+vaultwarden
+ops
+scrutiny
+obsidian-livesync
+sherpa
+backrest
+cloudflared
