@@ -1,0 +1,21 @@
+---
+# Clones clone_url (at clone_ref, a branch or tag) into clone_dest, once, as clone_user.
+# The token goes to git through stdin. A task's `environment:` would put it on the SSH command line,
+# where -vvv prints it despite no_log, and into the box's sudo log.
+- name: Clone the repo into {{ clone_dest }}
+  ansible.builtin.shell: |
+    set -eu
+    IFS= read -r auth || true
+    if [ -n "$auth" ]; then
+      export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="$auth"
+    fi
+    GIT_TERMINAL_PROMPT=0 git clone --quiet --branch {{ clone_ref | quote }} \
+      {{ clone_url | quote }} {{ clone_dest | quote }}
+  args:
+    creates: "{{ clone_dest }}/.git"
+    stdin: >-
+      {{ ('AUTHORIZATION: basic ' ~ (('x-access-token:' ~ github_token) | b64encode))
+         if github_token | default('') else '' }}
+  become: true
+  become_user: "{{ clone_user }}"
+  no_log: true

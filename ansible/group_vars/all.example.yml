@@ -1,5 +1,5 @@
 ---
-# Copy to group_vars/all.yml (gitignored).
+# Copy to group_vars/all/main.yml (gitignored). The GitHub token does not go here: README.md.
 
 box_user: "{{ ansible_user }}"
 hostname: k8plus
@@ -22,9 +22,8 @@ restore_from: ""
 restore_ssh_host_keys: false     # true: the box keeps Fedora's SSH host keys
 
 # Used only when ~/homelab or /opt/yeti do not exist yet. Both repos are cloned once, never updated.
+# The *_ref settings are a branch or a tag.
 homelab_repo: https://github.com/KaalaAadmi/homelab-new.git
 homelab_ref: ubuntu-rebuild      # main once that branch is merged
 yeti_repo: https://github.com/KaalaAadmi/yeti-assistant    # empty: no checkout
 yeti_ref: main
-# A read-only GitHub token if the repos are private. It is used for the clone and not stored.
-github_token: ""

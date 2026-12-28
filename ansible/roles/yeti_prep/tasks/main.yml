@@ -17,12 +17,13 @@
     mode: "0700"
   when: not (ansible_check_mode and yeti_prep_user is changed)
 
-- name: Check out YETI's repo, root's and never updated from here
-  ansible.builtin.git:
-    repo: "{{ yeti_repo }}"
-    dest: /opt/yeti
-    version: "{{ yeti_ref }}"
-    update: false
-  environment: "{{ github_env }}"
+# root's, and never updated from here
+- name: Check out YETI's repo
+  ansible.builtin.include_role:
+    name: clone
+  vars:
+    clone_url: "{{ yeti_repo }}"
+    clone_ref: "{{ yeti_ref }}"
+    clone_dest: /opt/yeti
+    clone_user: root
   when: yeti_repo | length > 0
-  no_log: "{{ github_token | length > 0 }}"

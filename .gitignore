@@ -10,3 +10,4 @@ docker/obsidian-livesync/livesync1.ini
 # The Ansible settings of the real box
 ansible/inventory.ini
 ansible/group_vars/all.yml
+ansible/group_vars/all/

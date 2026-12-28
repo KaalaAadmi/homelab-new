@@ -1,20 +1,12 @@
 ---
-- name: Look for the repo on the box
-  ansible.builtin.stat:
-    path: "{{ box_home }}/homelab/.git"
-  register: user_timers_repo
-
-- name: Clone it if nothing restored it
-  ansible.builtin.git:
-    repo: "{{ homelab_repo }}"
-    dest: "{{ box_home }}/homelab"
-    version: "{{ homelab_ref }}"
-    update: false
-  become: true
-  become_user: "{{ box_user }}"
-  environment: "{{ github_env }}"
-  when: not user_timers_repo.stat.exists
-  no_log: "{{ github_token | length > 0 }}"
+- name: Clone the repo if nothing restored it
+  ansible.builtin.include_role:
+    name: clone
+  vars:
+    clone_url: "{{ homelab_repo }}"
+    clone_ref: "{{ homelab_ref }}"
+    clone_dest: "{{ box_home }}/homelab"
+    clone_user: "{{ box_user }}"
 
 - name: Keep the user's services running without a login
   ansible.builtin.command: loginctl enable-linger {{ box_user }}
