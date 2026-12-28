@@ -1,0 +1,31 @@
+---
+# Sets up the box after a fresh Ubuntu Server 26.04 install. README.md in this folder.
+- name: Set up the homelab box
+  hosts: box
+  become: true
+  vars:
+    box_home: "{{ ansible_facts['getent_passwd'][box_user][4] }}"
+    github_env: >-
+      {{ {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'http.extraHeader',
+          'GIT_CONFIG_VALUE_0': 'AUTHORIZATION: basic ' ~ (('x-access-token:' ~ github_token) | b64encode)}
+         if github_token else {} }}
+  pre_tasks:
+    - name: Look up the user
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ box_user }}"
+      tags: [always]
+  roles:
+    # restore comes before anything that writes into the home folder: it only fills empty ones
+    - {role: base, tags: [base]}
+    - {role: storage, tags: [storage]}
+    - {role: docker, tags: [docker]}
+    - {role: tailscale, tags: [tailscale]}
+    - {role: restore, tags: [restore]}
+    - {role: resolved, tags: [resolved]}
+    - {role: firewall, tags: [firewall]}
+    - {role: fail2ban, tags: [fail2ban]}
+    - {role: networks, tags: [networks]}
+    - {role: user_timers, tags: [user_timers]}
+    - {role: yeti_prep, tags: [yeti_prep]}
+    - {role: stacks, tags: [stacks]}

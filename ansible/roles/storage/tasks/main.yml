@@ -1,0 +1,80 @@
+---
+# Nothing here formats anything. The disk is formatted by hand (README.md).
+- name: Read the data disk's filesystem
+  ansible.builtin.command: blkid -s TYPE -o value /dev/disk/by-uuid/{{ data_disk_uuid }}
+  register: storage_type
+  changed_when: false
+  failed_when: storage_type.stdout != 'ext4'
+  check_mode: false
+
+- name: Make the mount point
+  ansible.builtin.file:
+    path: /mnt/data
+    state: directory
+    mode: "0755"
+
+- name: Mount the data disk
+  ansible.posix.mount:
+    path: /mnt/data
+    src: "UUID={{ data_disk_uuid }}"
+    fstype: ext4
+    opts: defaults,nofail
+    state: mounted
+
+- name: Look at ~/data
+  ansible.builtin.shell: |
+    if mountpoint -q '{{ box_home }}/data'; then echo mounted; else ls -A '{{ box_home }}/data' 2>/dev/null || true; fi
+  register: storage_home_data
+  changed_when: false
+  check_mode: false
+
+- name: Refuse to hide files that are already in ~/data
+  ansible.builtin.assert:
+    that: storage_home_data.stdout in ['', 'mounted']
+    fail_msg: "{{ box_home }}/data has files in it. Move them to /mnt/data/data first."
+
+- name: Make the folders on the data disk
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: u+rwx
+  loop:
+    - /mnt/data/backups
+    - /mnt/data/backups/postgres
+    - /mnt/data/backups/yeti
+
+- name: Make ~/data and give it and the dumps folder to the user
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ box_user }}"
+    group: "{{ box_user }}"
+    mode: u+rwx
+  loop:
+    - /mnt/data/data          # owned before it is mounted on ~/data, or the next run changes it
+    - "{{ box_home }}/data"
+    - /mnt/data/backups/postgres
+
+- name: Bind /mnt/data/data onto ~/data
+  ansible.posix.mount:
+    path: "{{ box_home }}/data"
+    src: /mnt/data/data
+    fstype: none
+    opts: bind,nofail,x-systemd.requires-mounts-for=/mnt/data
+    state: mounted
+
+# With nofail a missing disk must not let containers write media and backups onto the system disk
+- name: Make the folder for Docker's drop-in
+  ansible.builtin.file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    mode: "0755"
+
+- name: Start Docker only with the data disk mounted
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker.service.d/data-disk.conf
+    content: |
+      [Unit]
+      RequiresMountsFor=/mnt/data {{ box_home }}/data
+    mode: "0644"
+  notify: Reload systemd

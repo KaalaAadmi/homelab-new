@@ -1,0 +1,37 @@
+---
+- name: Refresh the package lists
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  changed_when: false
+  check_mode: false   # only the lists: without them check mode cannot plan the installs
+
+- name: Upgrade the system
+  ansible.builtin.apt:
+    upgrade: safe
+
+- name: Install the basics
+  ansible.builtin.apt:
+    name: [acl, git, rsync, age, python3, python3-debian, jq, curl, unattended-upgrades]
+
+- name: Turn on unattended upgrades
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    mode: "0644"
+
+- name: Set the timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+- name: Set the hostname
+  ansible.builtin.hostname:
+    name: "{{ hostname }}"
+
+- name: Let the hostname resolve locally
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: "127.0.1.1 {{ hostname }}"

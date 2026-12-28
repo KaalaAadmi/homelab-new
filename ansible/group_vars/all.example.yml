@@ -1,0 +1,30 @@
+---
+# Copy to group_vars/all.yml (gitignored).
+
+box_user: "{{ ansible_user }}"
+hostname: k8plus
+timezone: Europe/Dublin
+
+# The home network the box is on now: SSH, Home Assistant and speakers are opened to it
+home_lan_cidr: 192.168.1.0/24
+
+# The 2 TB disk, already formatted by hand: sudo blkid -s UUID -o value /dev/nvme1n1
+data_disk_uuid: CHANGE_ME
+
+# Docker's "homelab" network. The compose files fix caddy and cloudflared at 172.20.0.2 and .3,
+# so change these only together with them. homelab_ip_range is what Docker hands out by itself.
+homelab_subnet: 172.20.0.0/16
+homelab_ip_range: 172.20.128.0/17
+
+# A backup made by scripts/rebuild/backup.sh, as a path on the box (/mnt/data/rebuild).
+# Empty: nothing is restored.
+restore_from: ""
+restore_ssh_host_keys: false     # true: the box keeps Fedora's SSH host keys
+
+# Used only when ~/homelab or /opt/yeti do not exist yet. Both repos are cloned once, never updated.
+homelab_repo: https://github.com/KaalaAadmi/homelab-new.git
+homelab_ref: ubuntu-rebuild      # main once that branch is merged
+yeti_repo: https://github.com/KaalaAadmi/yeti-assistant    # empty: no checkout
+yeti_ref: main
+# A read-only GitHub token if the repos are private. It is used for the clone and not stored.
+github_token: ""

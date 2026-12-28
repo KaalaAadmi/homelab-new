@@ -1,0 +1,25 @@
+---
+- name: Check what there is to do for {{ folder }}
+  ansible.builtin.shell: |
+    marker=/var/lib/homelab-restore/{{ folder | replace('/', '_') }}
+    if [ -e $marker.done ] || [ ! -d '{{ restore_from }}/home/{{ folder }}' ]; then echo skip
+    elif [ ! -e $marker.started ] && [ -n "$(ls -A '{{ box_home }}/{{ folder }}' 2>/dev/null)" ]; then echo refuse
+    else echo copy; fi
+  register: restore_plan
+  changed_when: false
+
+- name: Refuse to restore over files in {{ folder }}
+  ansible.builtin.fail:
+    msg: "{{ box_home }}/{{ folder }} is not empty. Restore only fills empty folders: move it away first."
+  when: restore_plan.stdout == 'refuse'
+
+- name: Copy back {{ folder }}
+  ansible.builtin.shell: |
+    set -e
+    marker=/var/lib/homelab-restore/{{ folder | replace('/', '_') }}
+    touch $marker.started
+    rsync -aHAX --numeric-ids --filter='-x security.selinux' \
+      '{{ restore_from }}/home/{{ folder }}/' '{{ box_home }}/{{ folder }}/'
+    touch $marker.done
+  when: restore_plan.stdout == 'copy'
+  changed_when: true

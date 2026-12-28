@@ -1,0 +1,26 @@
+---
+# line: name <tab> compose project <tab> compose volume
+- name: Restore one volume
+  vars:
+    volume: "{{ line.split('\t') }}"   # in YAML quotes: inside the script '\t' stays two characters
+  ansible.builtin.shell: |
+    set -e
+    name='{{ volume[0] }}' project='{{ volume[1] }}' key='{{ volume[2] }}'
+    marker=/var/lib/homelab-restore/volume_$name
+    [ -e $marker.done ] && exit 0
+    if [ ! -e $marker.started ] && mp=$(docker volume inspect -f '{{ '{{' }}.Mountpoint{{ '}}' }}' "$name" 2>/dev/null) && [ -n "$(ls -A "$mp")" ]; then
+      echo "volume $name already holds data: not touching it" >&2
+      exit 1
+    fi
+    touch $marker.started
+    if ! docker volume inspect "$name" >/dev/null 2>&1; then
+      # the labels Compose looks for, so it takes the volume as its own
+      docker volume create ${project:+--label com.docker.compose.project=$project} \
+        ${key:+--label com.docker.compose.volume=$key} "$name" >/dev/null
+    fi
+    docker run --rm --network none -v "$name:/v" -v '{{ restore_from }}/volumes:/in:ro' alpine:3 \
+      tar -C /v -xf "/in/$name.tar"
+    touch $marker.done
+    echo restored
+  register: restore_volume
+  changed_when: "'restored' in restore_volume.stdout"

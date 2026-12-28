@@ -1,0 +1,28 @@
+---
+# Only what YETI needs from the box. Deploying it is its own runbook's job.
+- name: Make the backup user
+  ansible.builtin.user:
+    name: yeti-backup
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+  register: yeti_prep_user
+
+- name: Give it its backup folder
+  ansible.builtin.file:
+    path: /mnt/data/backups/yeti
+    state: directory
+    owner: yeti-backup
+    group: yeti-backup
+    mode: "0700"
+  when: not (ansible_check_mode and yeti_prep_user is changed)
+
+- name: Check out YETI's repo, root's and never updated from here
+  ansible.builtin.git:
+    repo: "{{ yeti_repo }}"
+    dest: /opt/yeti
+    version: "{{ yeti_ref }}"
+    update: false
+  environment: "{{ github_env }}"
+  when: yeti_repo | length > 0
+  no_log: "{{ github_token | length > 0 }}"
