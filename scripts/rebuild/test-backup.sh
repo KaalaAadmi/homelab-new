@@ -78,10 +78,23 @@ pass "live run and verify"
 
 rm "$HOME/volumes/with space/a file.txt"   # deleted between the runs
 before=$(docker ps -q | sort)
-run "$backup" --final || fail "final run"
-[ "$(docker ps -q | sort)" = "$before" ] || fail "not everything was started again"
+out=$(run "$backup" --final) || fail "final run"
+[ -z "$(docker ps -q)" ] || fail "--final left something running"
+grep -qF "Stacks left stopped. Run \`scripts/rebuild/backup.sh --start\`" <<<"$out" || fail "--final does not say how to start again"
 "$backup" --verify || fail "verify after final run"
-pass "final run stopped, topped up and started everything again"
+pass "final run stopped, topped up and left everything stopped"
+out=$(run "$backup" --final 2>&1) && fail "a second --final ran with the databases down"
+grep -qF -- '--start' <<<"$out" || fail "the second --final does not point at --start"
+# the order stacks come back in is the README's: record the docker events
+sleep 1; since=$(date +%s)
+"$backup" --start || fail "--start"
+[ "$(docker ps -q | sort)" = "$before" ] || fail "--start did not bring back exactly what ran before"
+order=$(docker events --since "$since" --until "$(($(date +%s) + 1))" --filter event=start \
+  --format '{{index .Actor.Attributes "com.docker.compose.project"}}' | uniq | xargs)
+[ "$order" = "postgres media immich" ] || fail "started in the wrong order: $order"
+"$backup" --verify || fail "verify after --start"
+"$backup" --start && fail "a second --start had nothing to do but succeeded"
+pass "--start brings back the same containers, in order"
 
 r="$TARGET/rebuild"
 [ ! -e "$r/home/volumes/with space/a file.txt" ] || fail "deleted file is still in the mirror"
@@ -115,9 +128,8 @@ sudo chattr +i "$r/MANIFEST.data"   # a --final run that dies after the stacks a
 out=$(run "$backup" --final 2>&1) && fail "the broken run reported success"
 sudo chattr -i "$r/MANIFEST.data"
 [ -z "$(docker ps -q)" ] || fail "expected everything to be stopped"
-again=$(grep -o 'docker start [0-9a-f ]*' <<<"$out" | tail -n1)
-[ -n "$again" ] || fail "no list of what to start again"
-$again >/dev/null || fail "the printed command does not work"
-[ "$(docker ps -q | sort)" = "$before" ] || fail "the printed command misses a container"
-pass "a half-way failure says what to start again"
+grep -qF -- 'backup.sh --start' <<<"$out" || fail "the half-way message does not point at --start"
+"$backup" --start || fail "--start after a half-way failure"
+[ "$(docker ps -q | sort)" = "$before" ] || fail "--start misses a container after a half-way failure"
+pass "a half-way failure can be undone with --start"
 echo ALL PASSED

@@ -2,7 +2,8 @@
 # Copies everything the Ubuntu rebuild needs from this box onto the new disk.
 #
 #   ./backup.sh            the long copy, while everything runs
-#   ./backup.sh --final    on reinstall day: stops every stack, tops up, starts them again
+#   ./backup.sh --final    on reinstall day: stops every stack, tops up, LEAVES THEM STOPPED
+#   ./backup.sh --start    starts what --final stopped (only if you are not reinstalling now)
 #   ./backup.sh --verify   compares the backup with its MANIFEST
 #
 # Run it as your own user (it asks for sudo). TARGET defaults to /mnt/data.
@@ -16,7 +17,8 @@ REBUILD="$TARGET/rebuild"
 TAR_IMAGE=alpine:3
 stamp="$(date +%F-%H%M%S)"
 old="$REBUILD/superseded/$stamp"
-final=0 verify=0
+record="$REBUILD/stopped"   # "id project" of what --final stopped; not part of the MANIFEST
+final=0 verify=0 start=0
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 say() { printf '\n== %s\n' "$*"; }
@@ -25,12 +27,32 @@ case "${1:-}" in
   "") ;;
   --final) final=1 ;;
   --verify) verify=1 ;;
-  *) die "usage: $0 [--final|--verify]" ;;
+  --start) start=1 ;;
+  *) die "usage: $0 [--final|--start|--verify]" ;;
 esac
 [ "$(id -u)" -ne 0 ] || die "run as your own user, not root: \$HOME must be yours"
 
 if ((verify)); then
   exec sudo python3 "$here/manifest.py" verify "$TARGET"
+fi
+
+if ((start)); then
+  [ -s "$record" ] || die "nothing to start: no --final run left a list in $record"
+  # README order (stacks.txt), containers this repo does not know about last
+  mapfile -t left < <(awk 'NR == FNR { if ($0 !~ /^[ \t]*(#|$)/) pos[$1] = ++n; next }
+      !seen[$1]++ { print (($2 in pos) ? pos[$2] : 999), FNR, $1 }' "$here/stacks.txt" "$record" |
+    sort -k1n -k2n | awk '{print $3}')
+  for _ in 1 2 3; do   # a container can need another one first (deluge needs gluetun)
+    failed=()
+    for id in "${left[@]}"; do docker start "$id" >/dev/null || failed+=("$id"); done
+    left=("${failed[@]}")
+    ((${#left[@]})) || break
+    sleep 10
+  done
+  ((${#left[@]} == 0)) || die "did not start: docker start ${left[*]}"
+  mv "$record" "$record.started-$stamp"
+  echo "The stacks run again. Anything saved from now on is NOT in the backup."
+  exit
 fi
 
 # ---- checks -------------------------------------------------------------------------------
@@ -44,19 +66,18 @@ done
 [ ! "$HOME/data" -ef "$TARGET/data" ] || die "$HOME/data already is $TARGET/data: this box has been rebuilt"
 running() { docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null | grep -qx true; }
 for c in postgres immich_postgres; do
-  running "$c" || die "container $c is not running: start its stack first, its database gets dumped"
+  running "$c" || die "container $c is not running: its database gets dumped. Start its stack first (after --final: $0 --start)"
 done
 
 sudo -v
 while sleep 50; do sudo -n true 2>/dev/null || true; done &
 keepalive=$!
-stopped=() done_ok=0
+stopping=0 done_ok=0
 cleanup() {
   kill "$keepalive" 2>/dev/null || true
-  if ((${#stopped[@]})) && ((!done_ok)); then
+  if ((stopping && !done_ok)); then
     echo >&2
-    echo "STOPPED HALF WAY. These containers were running; start them again with:" >&2
-    echo "  docker start ${stopped[*]}" >&2
+    echo "STOPPED HALF WAY. To start again what was running: $0 --start" >&2
   fi
 }
 trap cleanup EXIT
@@ -152,9 +173,15 @@ if ((final)); then
   ps=$(docker ps --format '{{.ID}} {{.Label "com.docker.compose.project"}}')
   # anything this repo does not know about goes first
   mapfile -t unknown < <(awk -v known=" ${order[*]} " 'NF == 1 || !index(known, " " $2 " ") {print $1}' <<<"$ps")
+  if [ -f "$record" ]; then   # keep only what an earlier, unfinished run stopped and is still stopped
+    awk 'NR == FNR { down[$1]; next } $1 in down' <(docker ps -q --filter status=exited) "$record" >"$record.new"
+    mv "$record.new" "$record"
+  fi
   stop() {
     (($#)) || return 0
-    stopped=("$@" "${stopped[@]}")   # newest first = the order to start them again
+    local id   # written down before the stop, so --start works however far this run gets
+    for id in "$@"; do awk -v i="$id" '$1 == i' <<<"$ps"; done >>"$record"
+    stopping=1
     docker stop "$@" >/dev/null
   }
   stop "${unknown[@]}"
@@ -164,7 +191,6 @@ if ((final)); then
     ((${#ids[@]} == 0)) || echo "  $project"
     stop "${ids[@]}"
   done
-  printf 'docker start %s\n' "${stopped[*]}" >"$REBUILD/start-again-$stamp.txt"
 fi
 
 # ---- copy ---------------------------------------------------------------------------------
@@ -259,17 +285,7 @@ sudo python3 "$here/manifest.py" make "$TARGET"
 sync
 done_ok=1
 
-if ((${#stopped[@]})); then
-  say "Starting what was stopped"
-  left=("${stopped[@]}")
-  for _ in 1 2 3; do   # a container can need another one first (deluge needs gluetun)
-    failed=()
-    for id in "${left[@]}"; do docker start "$id" >/dev/null 2>&1 || failed+=("$id"); done
-    left=("${failed[@]}")
-    ((${#left[@]})) || break
-    sleep 10
-  done
-  ((${#left[@]} == 0)) || echo "WARNING: did not start: docker start ${left[*]}"
-  echo "The stacks run again. Anything saved from now on is NOT in the backup: shut down when you are ready."
-fi
 say "Done. Check it with: $0 --verify"
+if ((final)); then
+  echo 'Stacks left stopped. Run `scripts/rebuild/backup.sh --start` to bring them back if you'"'"'re not reinstalling now.'
+fi

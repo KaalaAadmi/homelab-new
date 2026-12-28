@@ -31,7 +31,7 @@ def scan(root, tree):
     for top, dirs, files in os.walk(base, onerror=fail):
         if tree == "rebuild" and top == base:
             dirs[:] = [d for d in dirs if d != "superseded"]
-            files = [f for f in files if not f.startswith("MANIFEST")]
+            files = [f for f in files if not f.startswith(("MANIFEST", "stopped"))]
         links = [d for d in dirs if os.path.islink(os.path.join(top, d))]
         for name in files + links:
             path = os.path.join(top, name)
