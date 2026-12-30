@@ -57,7 +57,7 @@ Then, on the box:
 ```bash
 cp -rn /mnt/data/rebuild/home/.ssh/. ~/.ssh/                # your old keys, if you want them (GitHub)
 cp -n /mnt/data/rebuild/home/.gitconfig ~/
-cd ~/homelab && git fetch && git checkout ubuntu-rebuild    # the restored checkout is the old system's
+cd ~/homelab && git fetch && git checkout main && git pull --ff-only    # the restored checkout is the old system's
 tailscale status          # if it isn't logged in: sudo tailscale up --advertise-tags=tag:k8plus
 ```
 
@@ -92,7 +92,8 @@ ansible-playbook site.yml --ask-become-pass --tags stacks
 ```
 
 Each waits until its containers are healthy, and names itself if they aren't. They need their `.env`
-files (restored, or `python3 scripts/make-env.py` on the box). Without a restore, do the README's
+files (restored, or `python3 scripts/make-env.py` on the box); `python3 scripts/env-missing.py` there
+lists any file or key that is missing, which a restore from an older checkout can leave. Without a restore, do the README's
 one-time steps first (Mosquitto's password file, livesync-bridge's config, the models).
 
 ## Afterwards

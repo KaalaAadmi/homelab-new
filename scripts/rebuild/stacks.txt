@@ -22,6 +22,7 @@ mealie
 convertx
 shotlisted
 wardrobe
+twogether-ai
 n8n
 opengym
 neohabit

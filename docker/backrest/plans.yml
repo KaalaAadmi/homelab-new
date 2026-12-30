@@ -14,7 +14,6 @@ plans:
       - ~/data/immich/backups   # Immich's own nightly database dumps
   data:                       # its own plan, so it can be turned off if Drive is too small
     paths:
-      - ~/data/immich
       - ~/data/nextcloud
       - ~/data/paperless
 
@@ -31,7 +30,8 @@ excludes:
 
 # Mounted by a container, deliberately in no plan. "/**" also covers everything inside.
 excluded_folders:
-  ~/data: the whole tree, for the apps; the irreplaceable parts are in the data plan
+  ~/data: the whole tree, for the apps; documents are in the data plan, photos stay on the data disk
+  ~/data/immich: photos stay on the data disk only, by choice (its database dumps are in the main plan)
   ~/data/media/**: films, TV, music, books; can be downloaded again
   ~/data/tdarr-cache/**: scratch space
   ~/projects/**: code, kept on GitHub

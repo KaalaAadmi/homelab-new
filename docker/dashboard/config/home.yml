@@ -403,7 +403,7 @@
                 icon: di:speedtest-tracker
               - title: Dozzle
                 url: https://logs.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:9999
+                check-url: http://dozzle:8080
                 icon: di:dozzle
               - title: Scrutiny
                 url: https://disks.${HOME_DOMAIN}

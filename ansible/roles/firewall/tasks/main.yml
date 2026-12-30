@@ -51,6 +51,20 @@
     - {port: 5540, proto: udp}    # Matter
     - {port: 8097, proto: tcp}    # Music Assistant
 
+# Containers reach the host-network apps at host.docker.internal; that arrives on a Docker bridge
+# and meets ufw, unlike published ports. These three ports, from Docker's pools only.
+- name: Allow containers to reach the apps on the host network
+  community.general.ufw:
+    rule: allow
+    from_ip: 172.16.0.0/12
+    port: "{{ item.port }}"
+    proto: tcp
+    comment: "{{ item.comment }}"
+  loop:
+    - {port: 8123, comment: containers to Home Assistant}
+    - {port: 8095, comment: containers to Music Assistant}
+    - {port: 6052, comment: containers to ESPHome}
+
 - name: Deny other incoming traffic
   community.general.ufw:
     direction: "{{ item.direction }}"

@@ -1,0 +1,22 @@
+# TwoGether's AI worker: takes jobs from Convex, runs each prompt on the AI box's model, posts the reply back.
+# Code: github.com/KaalaAadmi/twogether, cloned to ~/projects/twogether (built here, not pulled).
+# Outgoing calls only, no port. Its own default network: never homelab, db or yeti-memory.
+# It sends no API key to a model, so it calls the AI box directly instead of going through LiteLLM.
+#
+#   docker compose up -d --build        first time, and after every git pull in ~/projects/twogether
+
+name: twogether-ai
+
+services:
+  ai-worker:
+    build:
+      context: ${TWOGETHER_SRC:-${HOME}/projects/twogether}/tools/ai-worker
+    image: homelab/twogether-ai-worker:local
+    container_name: twogether-ai-worker
+    env_file: .env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    restart: unless-stopped

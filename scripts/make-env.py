@@ -78,6 +78,7 @@ GENERATED = {
     "shotlisted/.env":        {"SHORTCUT_TOKEN": hexkey, "HOST_TOKEN": hexkey},
     "wardrobe/.env":          {"API_TOKEN": hexkey, "BROWSERLESS_TOKEN": hexkey},
     "convertx/.env":          {"JWT_SECRET": hexkey},
+    "twogether-ai/.env":      {"AI_WORKER_SECRET": hexkey},
 }
 
 # ---- values that live in one stack and are copied to another once you've filled them in ------
@@ -163,6 +164,7 @@ MANUAL = {
     "wardrobe/.env":      {"IMMICH_API_KEY": "Immich -> Account Settings -> API Keys, named wardrobe (album.read, asset.read, asset.view)",
                            "WARDROBE_ALBUM_ID": "Immich -> open the wardrobe album -> the UUID in the address bar",
                            "LLM_API_KEY": "after the wardrobe-* LiteLLM routes exist: the curl in ENV-SETUP.md -> wardrobe"},
+    "twogether-ai/.env":  {"CONVEX_SITE_URL": "the .convex.site address: EXPO_PUBLIC_CONVEX_SITE_URL in the twogether app's .env.local"},
     "firefly/.importer.env": {"FIREFLY_III_ACCESS_TOKEN": "after first start: Firefly -> Profile -> OAuth -> Personal Access Token"},
 }
 OPTIONAL_EMPTY_OK = {
@@ -286,6 +288,9 @@ def main():
                 todo += 1
     if not todo:
         print("  nothing")
+    print("\nTwoGether's AI worker: Convex needs the same secret. In the twogether repo run\n"
+          "  npx convex env set AI_WORKER_SECRET <value>      (add --prod for production)\n"
+          "with the value from docker/twogether-ai/.env.")
     print("\nThe generated logins (Miniflux, Speedtest, Jellydash, Suwayomi, OmniRoute, CouchDB, Paperless) are in")
     print("each stack's .env. Copy them into your password manager. Every .env is now readable only by you.")
 

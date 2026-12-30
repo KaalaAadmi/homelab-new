@@ -119,6 +119,7 @@ Every web UI is also at `https://<name>.<HOME_DOMAIN>` through Caddy (see "Local
 | `convertx` | ConvertX: convert images, video, audio, documents and ebooks in the browser | 3030 | convert |
 | `shotlisted` | ShotListed: reel plans and captions (code in `~/projects/shot-listed`, built here) | 3020 | shotlisted |
 | `wardrobe` | Wardrobe Engine: outfits from your Immich wardrobe album and buy-or-skip second opinions, for YETI (code in `~/projects/wardrobe-engine`, built here) | none (YETI calls `wardrobe-engine:8000` on `homelab`) | – |
+| `twogether-ai` | TwoGether's AI worker: bedtime stories and cards on your own model (code in `~/projects/twogether`, built here) | none (outgoing only) | – |
 | `n8n` | n8n automations | 5678 | n8n |
 | `opengym` | openGym workout tracker | 8283 | gym |
 | `neohabit` | Neohabit habit tracker | 8284 | habits |
@@ -139,6 +140,9 @@ database passwords and web addresses, then lists what's left for you
 ```bash
 cd ~/homelab && python3 scripts/make-env.py
 ```
+To see which `.env` files or keys are still missing (for instance keys a `git pull` added to an
+example; names only, never values): `python3 scripts/env-missing.py`.
+
 Then, for each stack:
 ```bash
 cd ~/homelab/docker/<stack>
@@ -184,8 +188,13 @@ sudo ufw allow from 192.168.1.0/24 to any port 8123 proto tcp     # Home Assista
 sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp     # mDNS, device discovery
 sudo ufw allow from 192.168.1.0/24 to any port 5540 proto udp     # Matter
 sudo ufw allow from 192.168.1.0/24 to any port 8097 proto tcp     # Music Assistant: speakers fetch the audio here
+sudo ufw allow from 172.16.0.0/12 to any port 8123 proto tcp comment 'containers to Home Assistant'
+sudo ufw allow from 172.16.0.0/12 to any port 8095 proto tcp comment 'containers to Music Assistant'
+sudo ufw allow from 172.16.0.0/12 to any port 6052 proto tcp comment 'containers to ESPHome'
 sudo ufw enable
 ```
+The last three are for Caddy, Glance, Uptime Kuma and YETI, which reach the host-network apps at
+`host.docker.internal`: unlike published ports, that traffic does meet ufw.
 If a smart-home device stops being found, its integration may need one more port from the LAN.
 (Still on Fedora: it uses firewalld, not ufw; never run both. Put `tailscale0` in the `trusted`
 zone and open the same ports in the `home` zone.)
@@ -350,9 +359,8 @@ Your passwords now live on this box, so the nightly Postgres backup matters more
   Create a webhook in a private Discord channel and put its URL in `docker/ops/.env`. It never
   updates anything: read the release notes, then `docker compose pull && docker compose up -d`.
 - **Scrutiny** (`https://disks.<HOME_DOMAIN>`): SSD health. Check your drive name with
-  `lsblk -d -o NAME,MODEL,SIZE` and set `DISK_1` in `.env` (usually `/dev/nvme0`). With the second
-  SSD in, uncomment the `/dev/nvme1` line in the compose file (a new disk can change which is
-  `nvme0`, so check with `lsblk`). For Discord alerts, fill `SCRUTINY_NOTIFY_URLS`.
+  `lsblk -d -o NAME,MODEL,SIZE` and set `DISK_1` and `DISK_2` in `.env` (usually `/dev/nvme0` and
+  `/dev/nvme1`; adding a disk can change which is which). For Discord alerts, fill `SCRUTINY_NOTIFY_URLS`.
 
 ## AdGuard Home: freeing port 53
 
@@ -429,11 +437,16 @@ Backrest runs restic, which encrypts everything before it leaves the box.
 | Plan | Paths | Excludes |
 |---|---|---|
 | `main` | `/mnt/data/backups/yeti`, `/mnt/data/backups/postgres`, `/mnt/data/backups/sqlite`, `/mnt/data/backups/volumes`, `~/homelab`, `~/volumes`, `~/vault`, `~/data/immich/backups` | `~/volumes/postgres/data`, `~/volumes/immich/postgres` (raw databases; the dumps cover them), `~/volumes/models` (downloaded again), `~/volumes/jellyfin/cache`, `~/volumes/tdarr/logs`, `~/volumes/backrest/cache`, `~/volumes/backrest/restore`, `.partial-*` (YETI's unfinished dumps) |
-| `data` | `~/data/immich`, `~/data/nextcloud`, `~/data/paperless` | – |
+| `data` | `~/data/nextcloud`, `~/data/paperless` | – |
 
    Both: schedule cron `0 4 * * *` (after YETI's backup at 02:30, Immich's dump at 02:00, the
    Postgres dump at 03:30 and the nightly copies at 03:45), retention **daily 7, weekly 4, monthly 6**. `data` is separate so you
    can turn it off if Drive is too small.
+
+**Photos never go to Google Drive**, by choice: of `~/data/immich` only Immich's database dumps
+(`backups`) are uploaded. The data disk is then the only copy of the photos besides the phones.
+If the `data` plan in Backrest's page still lists `~/data/immich`, remove it there; snapshots already
+in Drive keep the photos until you forget and prune them.
 
 `docker/backrest/plans.yml` is the same list; `python3 scripts/check_backup_plan.py` fails if a
 compose file mounts a folder that is neither in a plan nor excluded there (run it after adding a
@@ -477,6 +490,8 @@ stack is started**:
 1. Set up the new box with the playbook (`ansible/README.md`, `restore_from` empty, `--skip-tags stacks`),
    then stop the 03:45 job, so it can't overwrite the copies while you restore them:
    `sudo systemctl stop nightly-copies.timer`.
+   **Photos are not in Drive.** They come back only from the data disk (`~/data/immich`): if that
+   disk is lost, what is still on the phones is all there is.
 2. Get the files back onto the data disk, as root so owners are kept:
    ```bash
    sudo apt install restic rclone
@@ -529,7 +544,8 @@ stack is started**:
    `/mnt/data/backups/postgres`:
    `docker exec postgres pg_restore -U postgres --clean --if-exists -d <db> /backups/<db>-<date>.dump`.
 7. **Immich:** start its stack and restore the newest dump in `~/data/immich/backups` as Immich's
-   "Backup and Restore" page describes.
+   "Backup and Restore" page describes. The dump is the albums and dates only: the photo files must
+   still be in `~/data/immich` on the data disk.
 8. The other stacks: `ansible-playbook site.yml ... --tags stacks`.
 9. Turn the nightly copies back on: `sudo systemctl start nightly-copies.timer`.
 
@@ -549,7 +565,7 @@ Two disks: the 1 TB one holds Ubuntu, Docker, `~/homelab`, `~/volumes`, `~/vault
 2. Get the script without touching the running stacks (**don't `docker compose up` with these
    files on Fedora**: the fixed addresses need the new network):
    ```bash
-   cd ~/homelab && git fetch && git checkout origin/ubuntu-rebuild -- scripts/rebuild
+   cd ~/homelab && git fetch && git checkout origin/main -- scripts/rebuild docker/postgres/backup.sh
    ```
 3. `scripts/rebuild/backup.sh`: the long copy, while everything runs. Then
    `scripts/rebuild/backup.sh --verify`.
@@ -991,6 +1007,25 @@ The code lives in its own repo and the image is built on this box (setup details
 
 Updating: `cd ~/projects/wardrobe-engine && git pull && cd ~/homelab/docker/wardrobe && docker compose up -d --build`.
 
+## TwoGether AI worker
+
+Runs the couples app's bedtime stories and naughty-mode cards on the AI box's model. It only calls out: it
+asks Convex for a job, sends the prompt to the model server over Tailscale and posts the reply. While the
+AI box is off, jobs wait. Nothing goes to a cloud model, and it is on none of the homelab networks.
+
+1. Clone it (private repo): `git clone git@github.com:KaalaAadmi/twogether.git ~/projects/twogether`
+2. `python3 scripts/make-env.py`, set `CONVEX_SITE_URL` in `docker/twogether-ai/.env`, then give Convex
+   the generated secret, in the twogether repo (on the Mac):
+   `npx convex env set AI_WORKER_SECRET <value>` (add `--prod` for production).
+3. `cd ~/homelab/docker/twogether-ai && docker compose up -d --build`
+4. **Is it connected?** `docker compose logs -f` shows `polling …` then `connected`, and in the app
+   Settings → AI box says *Online*. `Convex said 401`: the two secrets differ. `Convex said 404`: wrong
+   address (`.convex.cloud` instead of `.convex.site`), or the branch isn't deployed.
+
+Do steps 1 and 2 before `ansible-playbook ... --tags stacks`, which stops at this stack without them.
+
+Updating: `cd ~/projects/twogether && git pull && cd ~/homelab/docker/twogether-ai && docker compose up -d --build`.
+
 ## Other apps
 
 - **Portainer** (`https://portainer.<HOME_DOMAIN>` or `https://<k8plus>:9443`). The first-run page needs
@@ -1026,6 +1061,11 @@ Updating: `cd ~/projects/wardrobe-engine && git pull && cd ~/homelab/docker/ward
   (`MAX_CONVERT_PROCESS`) so a long video doesn't take over the box.
 - **Uptime Kuma** (`https://uptime.<HOME_DOMAIN>`). Add monitors as `http://host.docker.internal:<port>`
   (the ports are in the table above) and a notification (ntfy, Discord or Telegram) for your phone.
+  For one monitor per container: **Settings → Docker Hosts → Setup Docker Host**, Connection Type
+  **TCP / HTTP**, Docker Daemon `http://kuma-socket-proxy:2375`; then add monitors of type **Docker
+  Container**. The proxy is read-only, but a container's details include its environment, so Kuma can
+  now read every container's settings (passwords and keys too), as Glance and Dozzle already can.
+  Kuma's login matters: use a strong password.
 
 ## Updating
 

@@ -26,7 +26,7 @@
     - name: Stop if it is not
       ansible.builtin.assert:
         that: stacks_repo.stat.exists
-        fail_msg: "Update {{ box_home }}/homelab first (git fetch && git checkout ubuntu-rebuild, or main once merged)."
+        fail_msg: "Update {{ box_home }}/homelab first (git fetch && git checkout main && git pull --ff-only)."
 
     # Docker would create these as root, and the apps run as the user
     - name: Make the folders the apps expect

@@ -13,7 +13,7 @@ python3 scripts/make-env.py          # asks for your domain and email
 
 The script:
 - creates every `.env` from its `.env.example`
-- fills in every password and secret key with a fresh random value (63 of them)
+- fills in every password and secret key with a fresh random value (64 of them)
 - puts the **same** database password in `docker/postgres/.env` and in each app's `.env`
 - fills every web address from your domain, e.g. `https://vault.home.arnavbhattacharya.com`
 - makes every `.env` readable only by you
@@ -370,7 +370,10 @@ Paste the `$argon2id$...` output with every `$` doubled.
 | `LLM_BASE_URL`, `VISION_MODEL`, `TEXT_MODEL`, `REVIEW_MODEL` | `http://litellm:4000/v1`, `wardrobe-vision`, `wardrobe-text`, `wardrobe-review` | leave |
 | `FALLBACK_MODEL` | empty. Setting it sends your wardrobe photos wherever that route goes | leave |
 | `NOTIFY_WEBHOOK_URL`, `FETCH_BLOCKED_DOMAINS` | optional: a Discord webhook for sync reports; domains the shop fetcher refuses | you (optional) |
-| `SYNC_CRON`, `PUBLIC_BASE_URL` | `0 */6 * * *`, `http://wardrobe-engine:8000` | leave |
+| `SYNC_CRON`, `PUBLIC_BASE_URL` | `*/15 * * * *` (a new album photo is ready within about 15 minutes), `http://wardrobe-engine:8000`. A `.env` from before keeps its old `SYNC_CRON`: edit it | leave |
+| `CUTOUT_MODEL` | `birefnet-general-lite`: needs less memory than `birefnet-general` (at least 7.6 GB). Built into the image, so rebuild after changing it | leave |
+| `CUTOUT_MAX_MEMORY_MB` | `10240`: the cut-out process is stopped above it and the item keeps its crop | leave |
+| `WARDROBE_MEM_LIMIT` | `11g`: the whole container, about 1 GB above the cut-out cap | leave |
 
 The key, once the `wardrobe-vision`, `wardrobe-text` and `wardrobe-review` routes are in `docker/ai/litellm/config.yaml`:
 
@@ -380,6 +383,15 @@ curl -s http://localhost:4000/key/generate -H "Authorization: Bearer $LITELLM_MA
   -H 'Content-Type: application/json' \
   -d '{"key_alias":"wardrobe","models":["wardrobe-vision","wardrobe-text","wardrobe-review"],"max_budget":5}' | jq -r .key
 ```
+
+## twogether-ai  (TwoGether's AI worker; README: TwoGether AI worker)
+
+| Variable | Value | |
+|---|---|---|
+| `TWOGETHER_SRC` | `${HOME}/projects/twogether` | leave |
+| `CONVEX_SITE_URL` | the deployment's `.convex.site` address (`EXPO_PUBLIC_CONVEX_SITE_URL` in the twogether app's `.env.local`), not `.convex.cloud` | you |
+| `AI_WORKER_SECRET` | random. Set the same value in Convex, in the twogether repo: `npx convex env set AI_WORKER_SECRET <value>` (add `--prod` for production) | auto |
+| `LLM_BASE_URL`, `LLM_MODEL` | `http://100.107.165.99:8080/v1`, `qwen4-35b-a3b`: the AI box's model server | leave |
 
 ## backrest
 
@@ -396,7 +408,7 @@ password in your password manager (README → Backups to Google Drive).
 
 | Variable | Value | |
 |---|---|---|
-| `DISK_1` | your SSD from `lsblk -d -o NAME,MODEL,SIZE`, usually `/dev/nvme0` | leave or check |
+| `DISK_1`, `DISK_2` | the two SSDs from `lsblk -d -o NAME,MODEL,SIZE`, usually `/dev/nvme0` and `/dev/nvme1` | leave or check |
 | `SCRUTINY_NOTIFY_URLS` | optional Discord alerts: from the same kind of webhook URL `.../webhooks/<id>/<token>`, write `discord://<token>@<id>` | you (optional) |
 
 ---
