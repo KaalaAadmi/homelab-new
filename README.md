@@ -445,8 +445,10 @@ Backrest runs restic, which encrypts everything before it leaves the box.
    Postgres dump at 03:30 and the nightly copies at 03:45), retention **daily 7, weekly 4, monthly 6**. `data` is separate so you
    can turn it off if Drive is too small.
 
-**Photos never go to Google Drive**, by choice: of `~/data/immich` only Immich's database dumps
-(`backups`) are uploaded. The data disk is then the only copy of the photos besides the phones.
+**The Immich library never goes to Google Drive**, by choice: of `~/data/immich` only Immich's database
+dumps (`backups`) are uploaded. The data disk is then the only copy of the photos besides the phones.
+One exception: `~/volumes` is in the `main` plan, so the pictures the Wardrobe Engine makes from your
+wardrobe album (`~/volumes/wardrobe`: previews, cut-outs, collages) are uploaded, encrypted.
 If the `data` plan in Backrest's page still lists `~/data/immich`, remove it there; snapshots already
 in Drive keep the photos until you forget and prune them.
 

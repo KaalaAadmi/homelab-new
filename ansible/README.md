@@ -91,6 +91,10 @@ ansible-playbook site.yml --ask-become-pass --tags immich
 ansible-playbook site.yml --ask-become-pass --tags stacks
 ```
 
+`twogether-ai` is newer than the Fedora backup, so a restore brings no `.env` for it and
+`--tags stacks` stops there, before the stacks after it. Set it up first (main README, "TwoGether AI
+worker"), or add `--skip-tags twogether-ai`.
+
 Each waits until its containers are healthy, and names itself if they aren't. They need their `.env`
 files (restored, or `python3 scripts/make-env.py` on the box); `python3 scripts/env-missing.py` there
 lists any file or key that is missing, which a restore from an older checkout can leave. Without a restore, do the README's
