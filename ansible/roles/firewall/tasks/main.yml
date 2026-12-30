@@ -52,7 +52,7 @@
     - {port: 8097, proto: tcp}    # Music Assistant
 
 # Containers reach the host-network apps at host.docker.internal; that arrives on a Docker bridge
-# and meets ufw, unlike published ports. These three ports, from Docker's pools only.
+# and meets ufw. These three ports, from Docker's pools only.
 - name: Allow containers to reach the apps on the host network
   community.general.ufw:
     rule: allow

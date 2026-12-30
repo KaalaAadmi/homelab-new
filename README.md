@@ -194,7 +194,9 @@ sudo ufw allow from 172.16.0.0/12 to any port 6052 proto tcp comment 'containers
 sudo ufw enable
 ```
 The last three are for Caddy, Glance, Uptime Kuma and YETI, which reach the host-network apps at
-`host.docker.internal`: unlike published ports, that traffic does meet ufw.
+`host.docker.internal`: that traffic meets ufw. So does a **published** port when the calling and
+the target container share a network (both on `homelab`): these rules don't open those, and such a
+URL times out.
 If a smart-home device stops being found, its integration may need one more port from the LAN.
 (Still on Fedora: it uses firewalld, not ufw; never run both. Put `tailscale0` in the `trusted`
 zone and open the same ports in the `home` zone.)
