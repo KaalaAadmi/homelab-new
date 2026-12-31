@@ -34,6 +34,66 @@ services:
     networks:
       homelab:
         ipv4_address: 172.20.0.2     # YETI believes X-Forwarded-For from this address only
+        # Every name the Caddyfile serves, so containers on homelab reach Caddy here and not through the
+        # host, where ufw drops them (scripts/check_caddy_aliases.py)
+        aliases:
+          - jellyfin.${HOME_DOMAIN}
+          - seerr.${HOME_DOMAIN}
+          - radarr.${HOME_DOMAIN}
+          - sonarr.${HOME_DOMAIN}
+          - lidarr.${HOME_DOMAIN}
+          - mylar.${HOME_DOMAIN}
+          - bazarr.${HOME_DOMAIN}
+          - prowlarr.${HOME_DOMAIN}
+          - deluge.${HOME_DOMAIN}
+          - manga.${HOME_DOMAIN}
+          - komf.${HOME_DOMAIN}
+          - comics.${HOME_DOMAIN}
+          - audiobooks.${HOME_DOMAIN}
+          - chaptarr.${HOME_DOMAIN}
+          - suggestarr.${HOME_DOMAIN}
+          - cleanuparr.${HOME_DOMAIN}
+          - yubal.${HOME_DOMAIN}
+          - boxarr.${HOME_DOMAIN}
+          - blockbusterr.${HOME_DOMAIN}
+          - tdarr.${HOME_DOMAIN}
+          - jellydash.${HOME_DOMAIN}
+          - ha.${HOME_DOMAIN}
+          - music.${HOME_DOMAIN}
+          - esphome.${HOME_DOMAIN}
+          - zigbee.${HOME_DOMAIN}
+          - adguard.${HOME_DOMAIN}
+          - nextcloud.${HOME_DOMAIN}
+          - immich.${HOME_DOMAIN}
+          - firefly.${HOME_DOMAIN}
+          - importer.${HOME_DOMAIN}
+          - miniflux.${HOME_DOMAIN}
+          - couchdb.${HOME_DOMAIN}
+          - auth.${HOME_DOMAIN}
+          - vault.${HOME_DOMAIN}
+          - kan.${HOME_DOMAIN}
+          - n8n.${HOME_DOMAIN}
+          - gym.${HOME_DOMAIN}
+          - habits.${HOME_DOMAIN}
+          - code.${HOME_DOMAIN}
+          - shotlisted.${HOME_DOMAIN}
+          - litellm.${HOME_DOMAIN}
+          - omniroute.${HOME_DOMAIN}
+          - docs.${HOME_DOMAIN}
+          - recipes.${HOME_DOMAIN}
+          - convert.${HOME_DOMAIN}
+          - chat.${HOME_DOMAIN}
+          - search.${HOME_DOMAIN}
+          - llama.${HOME_DOMAIN}
+          - glance.${HOME_DOMAIN}
+          - grafana.${HOME_DOMAIN}
+          - prometheus.${HOME_DOMAIN}
+          - speedtest.${HOME_DOMAIN}
+          - logs.${HOME_DOMAIN}
+          - backrest.${HOME_DOMAIN}
+          - disks.${HOME_DOMAIN}
+          - uptime.${HOME_DOMAIN}
+          - portainer.${HOME_DOMAIN}
     restart: unless-stopped
 
 networks:

@@ -138,7 +138,8 @@ and `adguard` + `caddy` if they're your home network's DNS. Everything else can 
 A container on a shared network is called by name and the port **inside** the container. Calling it at
 `host.docker.internal:<published port>` from the same network meets ufw and times out;
 `python3 scripts/check_host_internal.py` fails on that (run it with the other checks after adding a
-stack; needs PyYAML). These are also Uptime Kuma's HTTP check addresses, as Kuma is on `homelab`.
+stack; needs PyYAML). `python3 scripts/check_caddy_aliases.py` does the same for the
+`https://<name>.<HOME_DOMAIN>` names ("Local HTTPS names"). These are also Uptime Kuma's HTTP check addresses, as Kuma is on `homelab`.
 Generated: `python3 scripts/reach_table.py --readme`.
 
 <!-- reach_table: start -->
@@ -500,6 +501,12 @@ devices on Tailscale, and nothing exposed to the internet.
    your DNS is untouched. (To use AdGuard's ad blocking on all your devices, add it without the
    restriction later.)
 
+**From inside Docker:** ufw drops a container on `homelab` that reaches these names through the box's
+address, so Caddy's service lists each one as a network alias (`docker/caddy/compose.yaml`) and such
+containers reach Caddy directly. After adding a site to the Caddyfile, add its alias, run
+`python3 scripts/check_caddy_aliases.py` (needs PyYAML) and `docker compose up -d` in `docker/caddy`
+(a reload or restart doesn't apply aliases).
+
 ### YETI and Authentik from outside (Cloudflare Tunnel)
 
 YETI is `yeti.arnavbhattacharya.com`, and the household signs in at `auth.arnavbhattacharya.com`.
@@ -543,7 +550,7 @@ Backrest runs restic, which encrypts everything before it leaves the box.
 
 | Plan | Paths | Excludes |
 |---|---|---|
-| `main` | `/mnt/data/backups/yeti`, `/mnt/data/backups/postgres`, `/mnt/data/backups/sqlite`, `/mnt/data/backups/volumes`, `~/homelab`, `~/volumes`, `~/vault`, `~/immich/backups` | `~/volumes/postgres/data`, `~/volumes/immich/postgres` (raw databases; the dumps cover them), `~/volumes/models` (downloaded again), `~/volumes/jellyfin/cache`, `~/volumes/tdarr/logs`, `~/volumes/backrest/cache`, `~/volumes/backrest/restore`, `~/volumes/wardrobe/{previews,cutouts,collages}` (add these three one per line), `.partial-*` (YETI's unfinished dumps) |
+| `main` | `/mnt/data/backups/yeti`, `/mnt/data/backups/postgres`, `/mnt/data/backups/sqlite`, `/mnt/data/backups/volumes`, `~/homelab`, `~/volumes`, `~/vault`, `~/immich/backups` | `~/volumes/postgres/data`, `~/volumes/immich/postgres` (raw databases; the dumps cover them), `~/volumes/models` (downloaded again), `~/volumes/jellyfin/cache`, `~/volumes/tdarr/logs`, `~/volumes/backrest/cache`, `~/volumes/backrest/restore`, `~/volumes/wardrobe`, `.partial-*` (YETI's unfinished dumps) |
 | `data` | `~/data/nextcloud`, `~/data/paperless` | – |
 
    Both: schedule cron `0 4 * * *` (after YETI's backup at 02:30, Immich's dump at 02:00, the
@@ -552,9 +559,10 @@ Backrest runs restic, which encrypts everything before it leaves the box.
 
 **The Immich library never goes to Google Drive**, by choice: of `~/immich` only Immich's database
 dumps (`backups`) are uploaded. The photos are on the box twice (below) and on the phones.
-Of the Wardrobe Engine's folder only `~/volumes/wardrobe/buy` is uploaded (encrypted): the pictures
-you sent with buy checks, which nothing can make again. The rest is made from the Immich album. After a
-restore, items show their plain crop until you `redo` their cut-out, and old outfit sets have no collage.
+**Wardrobe pictures never leave the house:** nothing under `~/volumes/wardrobe` goes to Drive, encrypted
+or not. The 03:45 nightly copies mirror the folder to `/mnt/data/backups/wardrobe` on the data disk and
+never delete there. In Backrest's page, replace the `main` plan's `~/volumes/wardrobe/...` excludes with
+`~/volumes/wardrobe`; snapshots already in Drive keep the buy-check photos until you forget and prune them.
 In Backrest's page, change `~/data/immich/backups` to `~/immich/backups`, and if the `data` plan still
 lists `~/data/immich`, remove it; snapshots already in Drive keep photos until you forget and prune them.
 
@@ -562,8 +570,9 @@ lists `~/data/immich`, remove it; snapshots already in Drive keep photos until y
 
 The library is in `~/immich` on the system disk. The 03:45 nightly copies add to a second copy in
 `/mnt/data/backups/immich-library` on the data disk: `library`, `upload`, `profile` and the database
-`backups` (the folders Immich says to back up; `thumbs` and `encoded-video` are made again). It only
-ever adds, so a photo deleted by mistake stays there. Delete it there by hand if you meant it.
+`backups` (the folders Immich says to back up; `thumbs` and `encoded-video` are made again). Photos are
+only ever added, so one deleted by mistake stays there; delete it there by hand if you meant it.
+`backups` is a true mirror, because Immich rotates its own dumps (an empty folder deletes nothing).
 
 `docker/backrest/plans.yml` is the same list; `python3 scripts/check_backup_plan.py` fails if a
 compose file mounts a folder that is neither in a plan nor excluded there (run it after adding a
@@ -576,9 +585,9 @@ there is not backed up.**
 
 A file copy of a database in use can be broken, and Docker's named volumes aren't folders Backrest
 sees. So at 03:45 a root timer (`host/nightly-copies/`, installed by
-`ansible-playbook site.yml --tags nightly_copies`) makes these, and the second copy of the photos (above):
+`ansible-playbook site.yml --tags nightly_copies`) makes these, and the second copy of the photos and of the wardrobe pictures (above):
 
-- **SQLite:** finds every SQLite database under `~/volumes` and in the named volumes (by its content,
+- **SQLite:** finds every SQLite database under `~/volumes` (never in `wardrobe`) and in the named volumes (by its content,
   whatever it is called), copies each with SQLite's online backup (`sqlite3 <db> ".backup '<copy>'"`),
   checks the copy with `PRAGMA integrity_check`, and keeps it at
   `/mnt/data/backups/sqlite/<folder under ~/volumes, or volume name>/...`. The live files are in the
@@ -614,6 +623,11 @@ stack is started**:
    sudo mkdir -p ~/immich/{thumbs,encoded-video} && sudo touch ~/immich/{thumbs,encoded-video}/.immich
    ```
    (Immich won't start without those marker files. Afterwards, run its thumbnail and transcoding jobs.)
+   **Wardrobe pictures aren't in Drive either.** Same disk:
+   ```bash
+   mkdir -p ~/volumes/wardrobe
+   sudo rsync -aHAX --numeric-ids /mnt/data/backups/wardrobe/ ~/volumes/wardrobe/
+   ```
 2. Get the files back onto the data disk, as root so owners are kept:
    ```bash
    sudo apt install restic rclone
@@ -1156,6 +1170,12 @@ Updating: `cd ~/projects/twogether && git pull && cd ~/homelab/docker/twogether-
 
 ## Other apps
 
+- **Nextcloud** (`https://nextcloud.<HOME_DOMAIN>`). After the web installer, let Glance, Uptime Kuma and
+  YETI call it by container name. List the trusted names, then add one at an unused number (10 here):
+  ```bash
+  docker exec nextcloud occ config:system:get trusted_domains
+  docker exec nextcloud occ config:system:set trusted_domains 10 --value=nextcloud
+  ```
 - **Portainer** (`https://portainer.<HOME_DOMAIN>` or `https://<k8plus>:9443`). The first-run page needs
   the setup token Portainer prints at start: `docker logs portainer 2>&1 | grep setup_token`. Create the
   admin within 5 minutes of the container starting; after that it locks the page, and
@@ -1189,7 +1209,8 @@ Updating: `cd ~/projects/twogether && git pull && cd ~/homelab/docker/twogether-
   (`MAX_CONVERT_PROCESS`) so a long video doesn't take over the box.
 - **Uptime Kuma** (`https://uptime.<HOME_DOMAIN>`). Add monitors as `http://<address>` from "Addresses
   from inside Docker" (`https://` for Portainer, ignoring its certificate), and a notification (ntfy, Discord or Telegram) for your phone. Nextcloud answers
-  only names in `trusted_domains` (its `config.php`): add `'nextcloud'` there for this check and Glance's.
+  only the names in its `trusted_domains`, so this check and Glance's need `nextcloud` added once
+  (see **Nextcloud** below).
   For one monitor per container: **Settings → Docker Hosts → Setup Docker Host**, Connection Type
   **TCP / HTTP**, Docker Daemon `http://kuma-socket-proxy:2375`; then add monitors of type **Docker
   Container**. The proxy is read-only, but a container's details include its environment, so Kuma can

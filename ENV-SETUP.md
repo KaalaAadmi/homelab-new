@@ -167,6 +167,13 @@ Nothing secret in `.env`. On the first visit, Nextcloud's installer asks for the
 **PostgreSQL** and enter user `nextcloud`, the `NEXTCLOUD_DB_PASSWORD` from `postgres/.env`, database
 `nextcloud`, host `postgres`.
 
+Then, once, let other containers call it by name (Glance, Uptime Kuma, YETI). List the trusted names,
+then add `nextcloud` at an unused number (10 here):
+```bash
+docker exec nextcloud occ config:system:get trusted_domains
+docker exec nextcloud occ config:system:set trusted_domains 10 --value=nextcloud
+```
+
 ## firefly
 
 The example is Firefly's full file, but only these lines matter; leave the rest.

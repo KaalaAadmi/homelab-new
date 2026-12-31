@@ -48,9 +48,13 @@ for f in "${live[@]}"; do until [ -e "$f.ready" ]; do sleep 0.2; done; chown 123
 port=8799
 python3 -u -m http.server "$port" --bind 127.0.0.1 -d "$t" >"$t/push.log" 2>&1 &
 sleep 1
-# Immich: what can't be made again is mirrored, nothing is ever deleted from the copy
+# Immich: what can't be made again is mirrored; only old database dumps are ever deleted from the copy
 mkdir -p "$t"/immich/{library,upload,profile,backups,thumbs,encoded-video}
 for d in library upload profile backups thumbs encoded-video; do echo "$d" >"$t/immich/$d/first"; done
+echo dump >"$t/immich/backups/old.sql.gz"
+mkdir -p "$t"/volumes/wardrobe/{buy,cutouts}
+cp "$t/volumes/old/odd-name" "$t/volumes/wardrobe/x.db"   # not even a database leaves this folder
+echo coat >"$t/volumes/wardrobe/buy/coat.jpg"; echo cut >"$t/volumes/wardrobe/cutouts/coat.png"
 echo "NIGHTLY_COPIES_PUSH_URL=http://127.0.0.1:$port/api/push/abc?status=up" >"$t/env"
 run() { VOLUMES_DIR="$t/volumes" PUSH_ENV="$t/env" OUT="$t/out" DATA_MOUNT="${1:-/}" IMMICH_DIR="${immich:-$t/immich}" "$here/run.sh"; }
 pushes() { grep -c "GET /api/push/abc?status=$1&" "$t/push.log" || true; }
@@ -81,6 +85,7 @@ for f in "${live[@]}"; do
   for g in "$f" "$f"-wal "$f"-shm; do [ ! -e "$g" ] || [ "$(stat -c %u "$g")" = 1234 ] || fail "owner changed: $g"; done
 done
 [ -z "$(find "$t/out/sqlite" -name '.copy.tmp*')" ] || fail "temporary files left"
+[ ! -e "$t/out/sqlite/wardrobe" ] || fail "copied from the wardrobe folder into what goes to Drive"
 [ ! -e "$t/out/sqlite/old/x.db.before-restore" ] || fail "copied a file a restore had set aside"
 pass "live databases copied intact (WAL and rollback journal), owners kept"
 touch "$t/stop"; sleep 2
@@ -91,14 +96,24 @@ copy="$t/out/immich-library"
 for d in library upload profile backups; do [ "$(cat "$copy/$d/first")" = "$d" ] || fail "$d was not mirrored"; done
 [ ! -e "$copy/thumbs" ] && [ ! -e "$copy/encoded-video" ] || fail "mirrored what Immich makes again"
 rm "$t/immich/upload/first"; echo new >"$t/immich/upload/second"
+rm "$t/immich/backups/old.sql.gz"; echo dump >"$t/immich/backups/new.sql.gz"   # Immich rotates its dumps
+rm "$t/volumes/wardrobe/buy/coat.jpg"
 run >"$t/run.log" 2>&1 || { cat "$t/run.log"; fail "the second run"; }
 [ -f "$copy/upload/second" ] && [ -f "$copy/upload/first" ] || fail "new file missing, or a deleted one removed"
+[ ! -e "$copy/backups/old.sql.gz" ] && [ -f "$copy/backups/new.sql.gz" ] || fail "the dumps are not mirrored"
+# an empty backups folder (a new box) must not empty the copy
+mv "$t/immich/backups" "$t/dumps"; mkdir "$t/immich/backups"
+run >"$t/run.log" 2>&1 || { cat "$t/run.log"; fail "the run with no dumps"; }
+[ -f "$copy/backups/new.sql.gz" ] || fail "an empty backups folder emptied the copy"
+rmdir "$t/immich/backups"; mv "$t/dumps" "$t/immich/backups"
+[ "$(cat "$t/out/wardrobe/buy/coat.jpg")" = coat ] && [ -f "$t/out/wardrobe/cutouts/coat.png" ] ||
+  fail "wardrobe not copied, or a deleted picture removed from the copy"
 mv "$copy" "$t/copy.kept"; mkdir "$t/empty"
 immich="$t/empty" run >"$t/run.log" 2>&1 || fail "no Immich library yet"
 [ ! -e "$copy" ] || fail "made an empty copy, which would block the restore's move"
 mv "$t/copy.kept" "$copy"
 : >"$t/push.log"; run >/dev/null 2>&1
-pass "Immich: new files copied, deleted ones kept, no thumbs"
+pass "Immich: deleted photos kept, old dumps gone, no thumbs; wardrobe copied, nothing removed"
 
 good=$(sha256sum "$t/out/sqlite/old/odd-name")
 head -c 4096 /dev/urandom | dd of="$t/volumes/old/odd-name" bs=1 seek=100 conv=notrunc status=none

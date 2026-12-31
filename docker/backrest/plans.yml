@@ -27,11 +27,7 @@ excludes:
   ~/volumes/tdarr/logs: logs only
   ~/volumes/backrest/cache: restic's cache
   ~/volumes/backrest/restore: where you restore files to
-  # Pictures of Arnav's clothes; made again from the Immich album. Not ~/volumes/wardrobe itself:
-  # buy/ holds the photos sent with a buy check, which nothing can make again.
-  ~/volumes/wardrobe/previews: Wardrobe Engine thumbnails, fetched from Immich again
-  ~/volumes/wardrobe/cutouts: cut-outs of your clothes, made again from the Immich album ("redo")
-  ~/volumes/wardrobe/collages: outfit pictures made from the cut-outs; a new set makes new ones
+  ~/volumes/wardrobe: wardrobe pictures never leave the house; their second copy is on the 2 TB disk
 
 # Mounted by a container, deliberately in no plan. "/**" also covers everything inside.
 excluded_folders:

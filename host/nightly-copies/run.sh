@@ -1,6 +1,6 @@
 #!/bin/bash
-# The 03:45 job (nightly-copies.timer, as root): the SQLite copies, the named volumes, then Immich's
-# photos. All run even if one fails, and Uptime Kuma hears once: "up", or "down" with what broke.
+# The 03:45 job (nightly-copies.timer, as root): the SQLite copies, the named volumes, Immich's
+# photos, then the wardrobe pictures. All run even if one fails, and Uptime Kuma hears once: "up", or "down" with what broke.
 # VOLUMES_DIR: the apps' folders. IMMICH_DIR: Immich's library (empty: none).
 # PUSH_ENV: the file with NIGHTLY_COPIES_PUSH_URL.
 set -uo pipefail
@@ -36,17 +36,27 @@ fi
 python3 "$here/sqlite-copy.py" "$OUT/sqlite" "${VOLUMES_DIR:?}" "${roots[@]}" || failed="SQLite%20copies"
 "$here/export-volumes.sh" "$OUT/volumes" || failed="${failed:+$failed%20and%20}volume%20export"
 
+mirror() {  # mirror <what, with %20 for spaces> <rsync args...>. 24: a file moved while being copied.
+  local what="$1" rc=0
+  shift
+  mkdir -p "${!#}" && rsync -a "$@" || rc=$?
+  ((rc == 0 || rc == 24)) || failed="${failed:+$failed%20and%20}$what"
+}
+
 # The second copy of the photos: the folders Immich says to back up (thumbs and encoded-video are made
-# again). No --delete, so a photo removed by mistake stays. 24: a file moved while being copied.
+# again). No --delete, so a photo removed by mistake stays.
 folders=()
-for d in library upload profile backups; do
+for d in library upload profile; do
   [ ! -d "${IMMICH_DIR:-}/$d" ] || folders+=("$IMMICH_DIR/$d")
 done
-if ((${#folders[@]})); then
-  rc=0
-  mkdir -p "$OUT/immich-library" && rsync -a "${folders[@]}" "$OUT/immich-library/" || rc=$?
-  ((rc == 0 || rc == 24)) || failed="${failed:+$failed%20and%20}Immich%20photos"
+((${#folders[@]} == 0)) || mirror Immich%20photos "${folders[@]}" "$OUT/immich-library/"
+# Immich rotates its database dumps, so theirs is a true mirror. Not from a folder with no dump (a new
+# box, a lost disk): that would empty the copy.
+if compgen -G "${IMMICH_DIR:-}/backups/*.sql.gz" >/dev/null; then
+  mirror Immich%20dumps --delete "$IMMICH_DIR/backups/" "$OUT/immich-library/backups/"
 fi
+# Wardrobe pictures never go to Drive: this is their only second copy. No --delete.
+[ ! -d "$VOLUMES_DIR/wardrobe" ] || mirror wardrobe%20pictures "$VOLUMES_DIR/wardrobe/" "$OUT/wardrobe/"
 
 [ -z "$failed" ] || finish down "Failed:%20$failed.%20See%20journalctl%20-u%20nightly-copies"
-finish up "SQLite%20copies,%20volumes%20and%20photos%20saved"
+finish up "SQLite%20copies,%20volumes,%20photos%20and%20wardrobe%20saved"

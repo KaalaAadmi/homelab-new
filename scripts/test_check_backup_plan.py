@@ -19,8 +19,7 @@ paths = [p for plan in real["plans"].values() for p in plan["paths"]]
 assert [p for p in paths if p.startswith(("~/immich", "~/data/immich"))] == ["~/immich/backups"], paths
 assert "~/immich" in real["excluded_folders"]
 assert not any(e == "~/immich" or e.startswith("~/immich/") for e in real["excludes"])   # restic would drop the dumps
-# Wardrobe pictures stay off Drive, except what can't be made again: the photos sent with a buy check
-for folder in ("previews", "cutouts", "collages"):
-    assert f"~/volumes/wardrobe/{folder}" in real["excludes"], folder
-assert not {"~/volumes/wardrobe", "~/volumes/wardrobe/buy"} & set(real["excludes"])
+# Wardrobe pictures never leave the house: the whole folder is excluded and no plan names any of it
+assert "~/volumes/wardrobe" in real["excludes"]
+assert not any("wardrobe" in p for p in paths), paths
 print("ok")
