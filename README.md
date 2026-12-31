@@ -607,7 +607,8 @@ stack is started**:
 1. Set up the new box with the playbook (`ansible/README.md`, `restore_from` empty, `--skip-tags stacks`),
    then stop the 03:45 job, so it can't overwrite the copies while you restore them:
    `sudo systemctl stop nightly-copies.timer`.
-   **Photos are not in Drive.** They come back from the data disk, `/mnt/data/backups/immich-library`:
+   **Photos are not in Drive.** They come back only if the data disk survived, from
+   `/mnt/data/backups/immich-library`:
    ```bash
    sudo rsync -aHAX --numeric-ids /mnt/data/backups/immich-library/ ~/immich/
    sudo mkdir -p ~/immich/{thumbs,encoded-video} && sudo touch ~/immich/{thumbs,encoded-video}/.immich
@@ -629,6 +630,7 @@ stack is started**:
    sudo rsync -aHAX $F/volumes/ ~/volumes/
    sudo rsync -aHAX $F/vault/ ~/vault/
    sudo rsync -aHAX $F/data/ ~/data/
+   sudo rsync -aHAX $F/immich/ ~/immich/            # Immich's database dumps (step 7)
    sudo rsync -aHAX /mnt/data/restore/mnt/data/backups/ /mnt/data/backups/
    ```
 4. **Named volumes**, from their tars:
@@ -1186,7 +1188,7 @@ Updating: `cd ~/projects/twogether && git pull && cd ~/homelab/docker/twogether-
   Files are deleted after 24 hours (`AUTO_DELETE_EVERY_N_HOURS`), and two conversions run at once
   (`MAX_CONVERT_PROCESS`) so a long video doesn't take over the box.
 - **Uptime Kuma** (`https://uptime.<HOME_DOMAIN>`). Add monitors as `http://<address>` from "Addresses
-  from inside Docker", and a notification (ntfy, Discord or Telegram) for your phone. Nextcloud answers
+  from inside Docker" (`https://` for Portainer, ignoring its certificate), and a notification (ntfy, Discord or Telegram) for your phone. Nextcloud answers
   only names in `trusted_domains` (its `config.php`): add `'nextcloud'` there for this check and Glance's.
   For one monitor per container: **Settings → Docker Hosts → Setup Docker Host**, Connection Type
   **TCP / HTTP**, Docker Daemon `http://kuma-socket-proxy:2375`; then add monitors of type **Docker
