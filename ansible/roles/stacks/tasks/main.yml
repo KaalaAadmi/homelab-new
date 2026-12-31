@@ -32,7 +32,7 @@
     - name: Make the folders the apps expect
       ansible.builtin.shell: |
         mkdir -p ~/volumes/{n8n,suwayomi,recyclarr,diun,vaultwarden,shotlisted,wardrobe,models} ~/volumes/opengym/data \
-          ~/volumes/livesync-bridge/dat ~/vault ~/projects ~/data/{tdarr-cache,nextcloud,immich,paperless} \
+          ~/volumes/livesync-bridge/dat ~/vault ~/projects ~/immich/backups ~/data/{tdarr-cache,nextcloud,paperless} \
           ~/data/{torrents,media}/{movies,tv,anime,music,comics,books,audiobooks} ~/data/media/{podcasts,manga}
       args:
         executable: /bin/bash

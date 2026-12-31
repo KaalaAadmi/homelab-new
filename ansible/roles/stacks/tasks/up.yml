@@ -1,44 +1,63 @@
 ---
-- name: Find the settings of {{ stack }}
-  ansible.builtin.find:
-    paths: "{{ box_home }}/homelab/docker/{{ stack }}"
-    patterns: ["*.env.example", ".env.example"]
-    hidden: true
-  register: stacks_examples
+# Stacks that build from ~/projects are optional: without the clone or the .env, skip and carry on.
+# Any other failure still stops the run.
+- name: See whether {{ stack }} is optional and not set up
+  ansible.builtin.script:
+    cmd: optional-missing.sh {{ box_home }}/homelab/docker/{{ stack }}
+    executable: /bin/bash
+  register: stacks_optional
+  changed_when: false
 
-- name: Look for their .env files
-  ansible.builtin.stat:
-    path: "{{ item.path | regex_replace('\\.example$', '') }}"
-  loop: "{{ stacks_examples.files }}"
-  loop_control:
-    label: "{{ item.path | basename }}"
-  register: stacks_envs
+- name: Warn that {{ stack }} is skipped
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: skipping {{ stack }}, missing: {{ stacks_optional.stdout | trim }}. When they are there,
+      start it with: ansible-playbook site.yml --ask-become-pass --tags {{ stack }}
+  when: stacks_optional.stdout | trim | length > 0
 
-- name: Stop on a missing .env in {{ stack }}
-  ansible.builtin.assert:
-    that: stacks_envs.results | rejectattr('stat.exists') | list | length == 0
-    fail_msg: >-
-      {{ stack }} is missing {{ stacks_envs.results | rejectattr('stat.exists') | map(attribute='item.path')
-      | map('regex_replace', '\.example$', '') | join(', ') }}. Restore them, or run scripts/make-env.py on the box.
-
-- name: Send the Postgres dumps to the data disk
-  ansible.builtin.lineinfile:
-    path: "{{ box_home }}/homelab/docker/postgres/.env"
-    regexp: '^BACKUP_DIR='
-    line: BACKUP_DIR=/mnt/data/backups/postgres
-  when: stack == 'postgres'
-
-- name: Start and wait for {{ stack }}
+- name: Set up and start {{ stack }}
+  when: stacks_optional.stdout | trim | length == 0
   block:
-    - name: Compose up {{ stack }}
-      community.docker.docker_compose_v2:
-        project_src: "{{ box_home }}/homelab/docker/{{ stack }}"
-        state: present
-        wait: true
-        wait_timeout: "{{ stacks_timeout | default(900) }}"
-  rescue:
-    - name: Name the stack that failed
-      ansible.builtin.fail:
-        msg: >-
-          Stack {{ stack }} did not come up healthy: {{ ansible_failed_result.msg | default('') }}.
-          On the box: cd ~/homelab/docker/{{ stack }} && docker compose ps && docker compose logs
+    - name: Find the settings of {{ stack }}
+      ansible.builtin.find:
+        paths: "{{ box_home }}/homelab/docker/{{ stack }}"
+        patterns: ["*.env.example", ".env.example"]
+        hidden: true
+      register: stacks_examples
+
+    - name: Look for their .env files
+      ansible.builtin.stat:
+        path: "{{ item.path | regex_replace('\\.example$', '') }}"
+      loop: "{{ stacks_examples.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      register: stacks_envs
+
+    - name: Stop on a missing .env in {{ stack }}
+      ansible.builtin.assert:
+        that: stacks_envs.results | rejectattr('stat.exists') | list | length == 0
+        fail_msg: >-
+          {{ stack }} is missing {{ stacks_envs.results | rejectattr('stat.exists') | map(attribute='item.path')
+          | map('regex_replace', '\.example$', '') | join(', ') }}. Restore them, or run scripts/make-env.py on the box.
+
+    - name: Send the Postgres dumps to the data disk
+      ansible.builtin.lineinfile:
+        path: "{{ box_home }}/homelab/docker/postgres/.env"
+        regexp: '^BACKUP_DIR='
+        line: BACKUP_DIR=/mnt/data/backups/postgres
+      when: stack == 'postgres'
+
+    - name: Start and wait for {{ stack }}
+      block:
+        - name: Compose up {{ stack }}
+          community.docker.docker_compose_v2:
+            project_src: "{{ box_home }}/homelab/docker/{{ stack }}"
+            state: present
+            wait: true
+            wait_timeout: "{{ stacks_timeout | default(900) }}"
+      rescue:
+        - name: Name the stack that failed
+          ansible.builtin.fail:
+            msg: >-
+              Stack {{ stack }} did not come up healthy: {{ ansible_failed_result.msg | default('') }}.
+              On the box: cd ~/homelab/docker/{{ stack }} && docker compose ps && docker compose logs
