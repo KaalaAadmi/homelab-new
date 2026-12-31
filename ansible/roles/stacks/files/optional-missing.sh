@@ -12,10 +12,10 @@ while read -r var path rest; do
   [ ! -f .env ] || set_to=$(sed -n "s/^$var=//p" .env | tail -n1 | tr -d "\"'")
   set_to=${set_to//'${HOME}'/$HOME}
   src="${set_to:-$HOME/$path}$rest"
-  [ -d "$src" ] || [[ " ${missing[*]} " == *" $src "* ]] || missing+=("$src")
+  [ -d "$src" ] || [[ " ${missing[*]-} " == *" $src "* ]] || missing+=("$src")
 done < <(sed -nE 's/^ +(context|build): *\$\{([A-Z_]+):-\$\{HOME\}\/(projects\/[^}]+)\}(.*)$/\2 \3 \4/p' compose.yaml)
 ((optional)) || exit 0
 for example in .env.example *.env.example; do
   [ ! -f "$example" ] || [ -f "${example%.example}" ] || missing+=("$PWD/${example%.example}")
 done
-echo "${missing[*]}"
+echo "${missing[*]-}"
