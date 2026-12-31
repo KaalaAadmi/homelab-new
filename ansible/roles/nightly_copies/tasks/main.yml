@@ -1,5 +1,6 @@
 ---
-# 03:45, as root: SQLite's own backup of every database, then every named volume as a tar.
+# 03:45, as root: SQLite's own backup of every database, every named volume as a tar, and the second
+# copy of Immich's photos.
 # The scripts are installed from this checkout, not from ~/homelab, which may be an old one.
 - name: Make the scripts' folder
   ansible.builtin.file:
@@ -19,7 +20,7 @@
     dest: /etc/systemd/system/nightly-copies.service
     content: |
       [Unit]
-      Description=SQLite copies and named-volume exports
+      Description=SQLite copies, named-volume exports and the second copy of the photos
       Wants=docker.service
       After=docker.service
       RequiresMountsFor=/mnt/data
@@ -27,6 +28,7 @@
       [Service]
       Type=oneshot
       Environment=VOLUMES_DIR={{ box_home }}/volumes
+      Environment=IMMICH_DIR={{ box_home }}/immich
       Environment=PUSH_ENV={{ box_home }}/homelab/docker/postgres/.env
       ExecStart=/usr/local/lib/homelab-nightly/run.sh
     mode: "0644"

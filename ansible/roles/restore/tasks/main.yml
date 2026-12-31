@@ -30,6 +30,16 @@
         state: directory
         mode: "0700"
 
+    # First of the copies: without room for it nothing is changed. backup.sh left the library in ~/data,
+    # which is /mnt/data/data: move it by that path, as a rename can't cross the bind mount.
+    - name: Move Immich's photos to the system disk, keeping the old library as the second copy
+      ansible.builtin.script:
+        cmd: >-
+          immich-library.sh /mnt/data/data/immich {{ box_home }}/immich /mnt/data/backups/immich-library
+        executable: /bin/bash
+      register: restore_immich
+      changed_when: "'copied' in restore_immich.stdout"
+
     - name: Make the parents of the systemd user folder
       ansible.builtin.file:
         path: "{{ box_home }}/{{ item }}"
@@ -44,6 +54,19 @@
       loop: [homelab, volumes, vault, projects, .config/systemd/user]
       loop_control:
         loop_var: folder
+
+    # The restored .env is the old system's and points at ~/data/immich
+    - name: See whether Immich's settings were restored
+      ansible.builtin.stat:
+        path: "{{ box_home }}/homelab/docker/immich/.env"
+      register: restore_immich_env
+
+    - name: Point Immich at its new library
+      ansible.builtin.lineinfile:
+        path: "{{ box_home }}/homelab/docker/immich/.env"
+        regexp: '^UPLOAD_LOCATION='
+        line: "UPLOAD_LOCATION={{ box_home }}/immich"
+      when: restore_immich_env.stat.exists
 
     - name: Read the list of named volumes
       ansible.builtin.slurp:

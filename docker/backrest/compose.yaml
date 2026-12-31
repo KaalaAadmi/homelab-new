@@ -30,7 +30,7 @@ services:
       - ${HOME}/homelab:${HOME}/homelab:ro
       - ${APPDATA:-${HOME}/volumes}:${HOME}/volumes:ro
       - ${HOME}/vault:${HOME}/vault:ro
-      - ${DATA:-${HOME}/data}/immich:${HOME}/data/immich:ro
+      - ${HOME}/immich/backups:${HOME}/immich/backups:ro   # the dumps only, never the photos
       - ${DATA:-${HOME}/data}/nextcloud:${HOME}/data/nextcloud:ro
       - ${DATA:-${HOME}/data}/paperless:${HOME}/data/paperless:ro
     cap_drop: [NET_RAW]

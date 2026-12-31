@@ -11,10 +11,9 @@ plans:
       - ~/homelab            # the repo and every stack's .env (restic encrypts them)
       - ~/volumes
       - ~/vault
-      - ~/data/immich/backups   # Immich's own nightly database dumps
+      - ~/immich/backups        # Immich's own nightly database dumps; the photos never go to Drive
   data:                       # its own plan, so it can be turned off if Drive is too small
     paths:
-      - ~/data/immich
       - ~/data/nextcloud
       - ~/data/paperless
 
@@ -22,16 +21,18 @@ plans:
 excludes:
   /mnt/data/backups/yeti/.partial-*: YETI's unfinished dumps
   ~/volumes/postgres/data: raw database files; /mnt/data/backups/postgres holds the dumps
-  ~/volumes/immich/postgres: raw database files; Immich's dumps are in ~/data/immich/backups
+  ~/volumes/immich/postgres: raw database files; Immich's dumps are in ~/immich/backups
   ~/volumes/models: model files, downloaded again from Hugging Face
   ~/volumes/jellyfin/cache: Jellyfin's cache, rebuilt by itself
   ~/volumes/tdarr/logs: logs only
   ~/volumes/backrest/cache: restic's cache
   ~/volumes/backrest/restore: where you restore files to
+  ~/volumes/wardrobe: wardrobe pictures never leave the house; their second copy is on the 2 TB disk
 
 # Mounted by a container, deliberately in no plan. "/**" also covers everything inside.
 excluded_folders:
-  ~/data: the whole tree, for the apps; the irreplaceable parts are in the data plan
+  ~/data: the whole tree, for the apps; documents are in the data plan
+  ~/immich: photos stay on the box only, by choice (its database dumps are in the main plan)
   ~/data/media/**: films, TV, music, books; can be downloaded again
   ~/data/tdarr-cache/**: scratch space
   ~/projects/**: code, kept on GitHub

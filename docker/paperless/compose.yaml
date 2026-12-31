@@ -27,6 +27,8 @@ services:
       PAPERLESS_DBPASS: ${DB_PASSWORD:?set DB_PASSWORD in .env}
       PAPERLESS_SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
       PAPERLESS_URL: ${BASE_URL:?set BASE_URL in .env}
+      # PAPERLESS_URL limits the Host names accepted: also this one, for Glance, Uptime Kuma and YETI
+      PAPERLESS_ALLOWED_HOSTS: paperless
       PAPERLESS_TIME_ZONE: ${TZ:-Europe/Dublin}
       PAPERLESS_OCR_LANGUAGE: eng
       PAPERLESS_ADMIN_USER: ${ADMIN_USER:-admin}

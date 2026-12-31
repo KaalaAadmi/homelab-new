@@ -21,6 +21,11 @@ services:
   wardrobe-engine:
     build:
       context: ${WARDROBE_SRC:-${HOME}/projects/wardrobe-engine}
+      args:
+        # the cut-out model is baked into the image: rebuild after changing it
+        CUTOUT_MODEL: ${CUTOUT_MODEL:-birefnet-general-lite}
+    # CUTOUT_MAX_MEMORY_MB plus about 1 GB for the API (the Engine's README). A ceiling, not a reservation.
+    mem_limit: ${WARDROBE_MEM_LIMIT:-11g}
     cap_drop: [NET_RAW]
     image: homelab/wardrobe-engine:local
     container_name: wardrobe-engine
@@ -30,6 +35,7 @@ services:
       IMMICH_URL: http://host.docker.internal:2283
       BROWSERLESS_URL: http://wardrobe-browserless:3000
       CACHE_DIR: /app/data
+      CUTOUT_MAX_MEMORY_MB: ${CUTOUT_MAX_MEMORY_MB:-10240}   # must stay under mem_limit
     extra_hosts:
       - host.docker.internal:host-gateway   # Immich's published port
     volumes:

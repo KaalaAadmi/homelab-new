@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent / "docker"
 VAR = re.compile(r"\$\{(\w+)(?::?[-?]((?:[^{}]|\$\{\w+\})*))?\}")
 
 
-def env_example(stack):
-    path = ROOT / stack / ".env.example"
+def env_example(stack, root=ROOT):
+    path = root / stack / ".env.example"
     lines = path.read_text().splitlines() if path.exists() else []
     return dict(line.split("=", 1) for line in lines if re.match(r"^\w+=", line))
 

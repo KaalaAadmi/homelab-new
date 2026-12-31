@@ -52,12 +52,15 @@ With `restore_from: /mnt/data/rebuild` this copies `~/homelab`, `~/volumes`, `~/
 the user's systemd units and the named volumes back, into empty places only, and puts Tailscale's
 identity in place before it first starts. `/mnt/data/rebuild` stays.
 
+It also moves Immich's library to `~/immich` (the 1 TB disk) and keeps the old one as
+`/mnt/data/backups/immich-library`, and sets `UPLOAD_LOCATION` in the restored `docker/immich/.env`.
+
 Then, on the box:
 
 ```bash
 cp -rn /mnt/data/rebuild/home/.ssh/. ~/.ssh/                # your old keys, if you want them (GitHub)
 cp -n /mnt/data/rebuild/home/.gitconfig ~/
-cd ~/homelab && git fetch && git checkout ubuntu-rebuild    # the restored checkout is the old system's
+cd ~/homelab && git fetch && git checkout main && git pull --ff-only    # the restored checkout is the old system's
 tailscale status          # if it isn't logged in: sudo tailscale up --advertise-tags=tag:k8plus
 ```
 
@@ -77,7 +80,7 @@ Leave out `--ask-vault-pass` if you made none (public repos). A clone that fails
 "censored" (the token must not be printed): check the token's repositories, its expiry and the branch.
 
 The playbook also installs the **nightly copies** (`nightly_copies` tag): at 03:45, SQLite's own copy
-of every database and a tar of every named volume, under `/mnt/data/backups`. After changing
+of every database, a tar of every named volume and the new photos, under `/mnt/data/backups`. After changing
 `host/nightly-copies/`, run `--tags nightly_copies` again.
 
 ## Stacks, over Tailscale
@@ -91,8 +94,15 @@ ansible-playbook site.yml --ask-become-pass --tags immich
 ansible-playbook site.yml --ask-become-pass --tags stacks
 ```
 
+**Optional stacks:** `shotlisted`, `wardrobe` and `twogether-ai` (any stack that builds from a clone in
+`~/projects`). If the clone or the `.env` is missing, the run warns, names what is missing and the
+command to start it later, and carries on. Every other failure still stops the run. `twogether-ai` is
+newer than the Fedora backup, so a restore brings no `.env` for it: set it up afterwards (main README,
+"TwoGether AI worker").
+
 Each waits until its containers are healthy, and names itself if they aren't. They need their `.env`
-files (restored, or `python3 scripts/make-env.py` on the box). Without a restore, do the README's
+files (restored, or `python3 scripts/make-env.py` on the box); `python3 scripts/env-missing.py` there
+lists any file or key that is missing, which a restore from an older checkout can leave. Without a restore, do the README's
 one-time steps first (Mosquitto's password file, livesync-bridge's config, the models).
 
 ## Afterwards

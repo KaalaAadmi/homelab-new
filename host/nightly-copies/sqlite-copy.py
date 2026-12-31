@@ -15,9 +15,10 @@ from urllib.parse import quote
 
 MAGIC = b"SQLite format 3\0"   # found by content: several apps' *.db files are not SQLite
 NAMES = (".db", ".sqlite", ".sqlite3", ".vscdb")   # reported when they turn out not to be
-# Under VOLUMES_DIR: raw Postgres (the dumps cover it), downloads, caches, restored files
+# Under VOLUMES_DIR: raw Postgres (the dumps cover it), downloads, caches, restored files, wardrobe
 SKIP = {"postgres/data", "immich/postgres", "models", "jellyfin/cache", "tdarr/logs",
-        "backrest/cache", "backrest/restore"}
+        "backrest/cache", "backrest/restore",
+        "wardrobe"}   # pictures never leave the house, and these copies go to Drive
 
 
 def databases(root, skip, errors):

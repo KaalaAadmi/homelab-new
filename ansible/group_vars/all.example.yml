@@ -24,6 +24,6 @@ restore_ssh_host_keys: false     # true: the box keeps Fedora's SSH host keys
 # Used only when ~/homelab or /opt/yeti do not exist yet. Both repos are cloned once, never updated.
 # The *_ref settings are a branch or a tag.
 homelab_repo: https://github.com/KaalaAadmi/homelab-new.git
-homelab_ref: ubuntu-rebuild      # main once that branch is merged
+homelab_ref: main
 yeti_repo: https://github.com/KaalaAadmi/yeti-assistant    # empty: no checkout
 yeti_ref: main

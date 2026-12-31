@@ -1,6 +1,7 @@
 # Uptime Kuma: checks that each service answers, and sends a phone alert when one stops.
 # (Glance shows the same up/down at a glance; Grafana covers CPU, memory and disk.)
-# Add monitors as http://host.docker.internal:<port>, like Glance does.
+# Monitor addresses: README -> Addresses from inside Docker.
+# Docker Container monitors read Docker through kuma-socket-proxy, never the socket itself.
 
 name: uptime-kuma
 
@@ -18,8 +19,31 @@ services:
       - 3001:3001
     networks:
       - homelab
+      - kuma
+    depends_on:
+      - kuma-socket-proxy
+    restart: unless-stopped
+
+  kuma-socket-proxy:
+    image: lscr.io/linuxserver/socket-proxy:latest
+    container_name: kuma-socket-proxy
+    environment:
+      CONTAINERS: 1     # list and inspect containers
+      INFO: 1
+      POST: 0           # read-only: nothing can be started, stopped, created or deleted
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    security_opt:
+      - label=disable   # SELinux (Fedora) blocks socket access otherwise
+    read_only: true
+    tmpfs:
+      - /run
+    networks:
+      - kuma
     restart: unless-stopped
 
 networks:
+  kuma:
+    internal: true    # the socket proxy is reachable only by Uptime Kuma
   homelab:
     external: true

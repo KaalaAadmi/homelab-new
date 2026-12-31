@@ -1,7 +1,8 @@
 # Scrutiny: reads each SSD's health (SMART) and warns before a drive fails.
 # Web page at disks.<HOME_DOMAIN> (behind the Authentik login).
 # It needs raw access to the drives, hence the capabilities and devices below.
-# Check your drive names with: lsblk -d -o NAME,MODEL,SIZE   (nvme0 = first SSD, nvme1 = second)
+# Which SSD is which (DISK_1, DISK_2 in .env): lsblk -d -o NAME,MODEL,SIZE
+# /dev/nvme0 is the controller of the drive lsblk calls nvme0n1. The numbers can swap when a disk is added.
 
 name: scrutiny
 
@@ -15,7 +16,7 @@ services:
       - SYS_ADMIN       # needed to read NVMe health
     devices:
       - ${DISK_1:-/dev/nvme0}:${DISK_1:-/dev/nvme0}
-      # - /dev/nvme1:/dev/nvme1      # uncomment when you add the second SSD
+      - ${DISK_2:-/dev/nvme1}:${DISK_2:-/dev/nvme1}
     environment:
       TZ: ${TZ:-Europe/Dublin}
       SCRUTINY_NOTIFY_URLS: ${SCRUTINY_NOTIFY_URLS:-}
