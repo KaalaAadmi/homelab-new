@@ -1,8 +1,8 @@
 #!/bin/bash
 # The 03:45 job (nightly-copies.timer, as root): the SQLite copies, the named volumes, then Immich's
-# photos. All run
-# even if one fails, and Uptime Kuma hears once: "up", or "down" with what broke.
-# VOLUMES_DIR: the apps' folders. IMMICH_DIR: Immich's library (empty: none). PUSH_ENV: the file with NIGHTLY_COPIES_PUSH_URL.
+# photos. All run even if one fails, and Uptime Kuma hears once: "up", or "down" with what broke.
+# VOLUMES_DIR: the apps' folders. IMMICH_DIR: Immich's library (empty: none).
+# PUSH_ENV: the file with NIGHTLY_COPIES_PUSH_URL.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 DATA_MOUNT="${DATA_MOUNT:-/mnt/data}"
