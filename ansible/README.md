@@ -52,6 +52,9 @@ With `restore_from: /mnt/data/rebuild` this copies `~/homelab`, `~/volumes`, `~/
 the user's systemd units and the named volumes back, into empty places only, and puts Tailscale's
 identity in place before it first starts. `/mnt/data/rebuild` stays.
 
+It also moves Immich's library to `~/immich` (the 1 TB disk) and keeps the old one as
+`/mnt/data/backups/immich-library`, and sets `UPLOAD_LOCATION` in the restored `docker/immich/.env`.
+
 Then, on the box:
 
 ```bash
@@ -77,7 +80,7 @@ Leave out `--ask-vault-pass` if you made none (public repos). A clone that fails
 "censored" (the token must not be printed): check the token's repositories, its expiry and the branch.
 
 The playbook also installs the **nightly copies** (`nightly_copies` tag): at 03:45, SQLite's own copy
-of every database and a tar of every named volume, under `/mnt/data/backups`. After changing
+of every database, a tar of every named volume and the new photos, under `/mnt/data/backups`. After changing
 `host/nightly-copies/`, run `--tags nightly_copies` again.
 
 ## Stacks, over Tailscale

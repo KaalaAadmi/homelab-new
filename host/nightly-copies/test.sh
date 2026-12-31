@@ -48,8 +48,11 @@ for f in "${live[@]}"; do until [ -e "$f.ready" ]; do sleep 0.2; done; chown 123
 port=8799
 python3 -u -m http.server "$port" --bind 127.0.0.1 -d "$t" >"$t/push.log" 2>&1 &
 sleep 1
+# Immich: what can't be made again is mirrored, nothing is ever deleted from the copy
+mkdir -p "$t"/immich/{library,upload,profile,backups,thumbs,encoded-video}
+for d in library upload profile backups thumbs encoded-video; do echo "$d" >"$t/immich/$d/first"; done
 echo "NIGHTLY_COPIES_PUSH_URL=http://127.0.0.1:$port/api/push/abc?status=up" >"$t/env"
-run() { VOLUMES_DIR="$t/volumes" PUSH_ENV="$t/env" OUT="$t/out" DATA_MOUNT="${1:-/}" "$here/run.sh"; }
+run() { VOLUMES_DIR="$t/volumes" PUSH_ENV="$t/env" OUT="$t/out" DATA_MOUNT="${1:-/}" IMMICH_DIR="${immich:-$t/immich}" "$here/run.sh"; }
 pushes() { grep -c "GET /api/push/abc?status=$1&" "$t/push.log" || true; }
 
 run >"$t/run.log" 2>&1 || { cat "$t/run.log"; fail "the run"; }
@@ -83,6 +86,19 @@ pass "live databases copied intact (WAL and rollback journal), owners kept"
 touch "$t/stop"; sleep 2
 for f in "${live[@]}"; do [ -e "$f.done" ] || fail "the writer of $f got an error"; done
 pass "no writer saw an error"
+
+copy="$t/out/immich-library"
+for d in library upload profile backups; do [ "$(cat "$copy/$d/first")" = "$d" ] || fail "$d was not mirrored"; done
+[ ! -e "$copy/thumbs" ] && [ ! -e "$copy/encoded-video" ] || fail "mirrored what Immich makes again"
+rm "$t/immich/upload/first"; echo new >"$t/immich/upload/second"
+run >"$t/run.log" 2>&1 || { cat "$t/run.log"; fail "the second run"; }
+[ -f "$copy/upload/second" ] && [ -f "$copy/upload/first" ] || fail "new file missing, or a deleted one removed"
+mv "$copy" "$t/copy.kept"; mkdir "$t/empty"
+immich="$t/empty" run >"$t/run.log" 2>&1 || fail "no Immich library yet"
+[ ! -e "$copy" ] || fail "made an empty copy, which would block the restore's move"
+mv "$t/copy.kept" "$copy"
+: >"$t/push.log"; run >/dev/null 2>&1
+pass "Immich: new files copied, deleted ones kept, no thumbs"
 
 good=$(sha256sum "$t/out/sqlite/old/odd-name")
 head -c 4096 /dev/urandom | dd of="$t/volumes/old/odd-name" bs=1 seek=100 conv=notrunc status=none

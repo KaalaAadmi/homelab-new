@@ -19,13 +19,14 @@ see [Rebuilding the box](#rebuilding-the-box).
                                 Jellyfin, Audiobookshelf and Kavita read it
   tdarr-cache/                  Tdarr's scratch space while it re-encodes
   nextcloud/                    Nextcloud files
-  immich/                       Immich photos and videos
+~/immich/                       Immich photos and videos (on this disk; second copy on /mnt/data)
 ~/projects/                     your code (code-server can see it)
 ~/vault/                        Markdown copy of your Obsidian vault (livesync-bridge, YETI)
 /opt/yeti/                      YETI's repo (deployed by its own runbook)
 /mnt/data/                      the second disk (2 TB, ext4, label "data")
   data/                         bind-mounted onto ~/data
   backups/{postgres,yeti}/      nightly dumps, which Backrest sends to Google Drive
+  backups/immich-library/       the second copy of the photos (never sent to Drive)
 ```
 
 `~` is resolved with `${HOME}`, so **always run `docker compose` as your own user, never with `sudo`**
@@ -49,7 +50,7 @@ docker network create --internal yeti-memory
 mkdir -p ~/volumes ~/volumes/{n8n,suwayomi,recyclarr,diun,vaultwarden} ~/volumes/opengym/data ~/volumes/models ~/projects
 mkdir -p ~/volumes/livesync-bridge/dat ~/vault
 mkdir -p ~/data/{torrents,media}/{movies,tv,anime,music,comics,books,audiobooks} ~/data/media/{podcasts,manga}
-mkdir -p ~/data/tdarr-cache ~/data/nextcloud ~/data/immich
+mkdir -p ~/data/tdarr-cache ~/data/nextcloud ~/immich/backups
 sudo install -d -o $USER -g $USER /mnt/data/backups/postgres
 ```
 
@@ -542,19 +543,27 @@ Backrest runs restic, which encrypts everything before it leaves the box.
 
 | Plan | Paths | Excludes |
 |---|---|---|
-| `main` | `/mnt/data/backups/yeti`, `/mnt/data/backups/postgres`, `/mnt/data/backups/sqlite`, `/mnt/data/backups/volumes`, `~/homelab`, `~/volumes`, `~/vault`, `~/data/immich/backups` | `~/volumes/postgres/data`, `~/volumes/immich/postgres` (raw databases; the dumps cover them), `~/volumes/models` (downloaded again), `~/volumes/jellyfin/cache`, `~/volumes/tdarr/logs`, `~/volumes/backrest/cache`, `~/volumes/backrest/restore`, `.partial-*` (YETI's unfinished dumps) |
+| `main` | `/mnt/data/backups/yeti`, `/mnt/data/backups/postgres`, `/mnt/data/backups/sqlite`, `/mnt/data/backups/volumes`, `~/homelab`, `~/volumes`, `~/vault`, `~/immich/backups` | `~/volumes/postgres/data`, `~/volumes/immich/postgres` (raw databases; the dumps cover them), `~/volumes/models` (downloaded again), `~/volumes/jellyfin/cache`, `~/volumes/tdarr/logs`, `~/volumes/backrest/cache`, `~/volumes/backrest/restore`, `~/volumes/wardrobe/{previews,cutouts,collages}` (add these three one per line), `.partial-*` (YETI's unfinished dumps) |
 | `data` | `~/data/nextcloud`, `~/data/paperless` | – |
 
    Both: schedule cron `0 4 * * *` (after YETI's backup at 02:30, Immich's dump at 02:00, the
    Postgres dump at 03:30 and the nightly copies at 03:45), retention **daily 7, weekly 4, monthly 6**. `data` is separate so you
    can turn it off if Drive is too small.
 
-**The Immich library never goes to Google Drive**, by choice: of `~/data/immich` only Immich's database
-dumps (`backups`) are uploaded. The data disk is then the only copy of the photos besides the phones.
-One exception: `~/volumes` is in the `main` plan, so the pictures the Wardrobe Engine makes from your
-wardrobe album (`~/volumes/wardrobe`: previews, cut-outs, collages) are uploaded, encrypted.
-If the `data` plan in Backrest's page still lists `~/data/immich`, remove it there; snapshots already
-in Drive keep the photos until you forget and prune them.
+**The Immich library never goes to Google Drive**, by choice: of `~/immich` only Immich's database
+dumps (`backups`) are uploaded. The photos are on the box twice (below) and on the phones.
+Of the Wardrobe Engine's folder only `~/volumes/wardrobe/buy` is uploaded (encrypted): the pictures
+you sent with buy checks, which nothing can make again. The rest is made from the Immich album. After a
+restore, items show their plain crop until you `redo` their cut-out, and old outfit sets have no collage.
+In Backrest's page, change `~/data/immich/backups` to `~/immich/backups`, and if the `data` plan still
+lists `~/data/immich`, remove it; snapshots already in Drive keep photos until you forget and prune them.
+
+### Immich's photos
+
+The library is in `~/immich` on the system disk. The 03:45 nightly copies add to a second copy in
+`/mnt/data/backups/immich-library` on the data disk: `library`, `upload`, `profile` and the database
+`backups` (the folders Immich says to back up; `thumbs` and `encoded-video` are made again). It only
+ever adds, so a photo deleted by mistake stays there. Delete it there by hand if you meant it.
 
 `docker/backrest/plans.yml` is the same list; `python3 scripts/check_backup_plan.py` fails if a
 compose file mounts a folder that is neither in a plan nor excluded there (run it after adding a
@@ -567,7 +576,7 @@ there is not backed up.**
 
 A file copy of a database in use can be broken, and Docker's named volumes aren't folders Backrest
 sees. So at 03:45 a root timer (`host/nightly-copies/`, installed by
-`ansible-playbook site.yml --tags nightly_copies`) does two things:
+`ansible-playbook site.yml --tags nightly_copies`) makes these, and the second copy of the photos (above):
 
 - **SQLite:** finds every SQLite database under `~/volumes` and in the named volumes (by its content,
   whatever it is called), copies each with SQLite's online backup (`sqlite3 <db> ".backup '<copy>'"`),
@@ -598,8 +607,12 @@ stack is started**:
 1. Set up the new box with the playbook (`ansible/README.md`, `restore_from` empty, `--skip-tags stacks`),
    then stop the 03:45 job, so it can't overwrite the copies while you restore them:
    `sudo systemctl stop nightly-copies.timer`.
-   **Photos are not in Drive.** They come back only from the data disk (`~/data/immich`): if that
-   disk is lost, what is still on the phones is all there is.
+   **Photos are not in Drive.** They come back from the data disk, `/mnt/data/backups/immich-library`:
+   ```bash
+   sudo rsync -aHAX --numeric-ids /mnt/data/backups/immich-library/ ~/immich/
+   sudo mkdir -p ~/immich/{thumbs,encoded-video} && sudo touch ~/immich/{thumbs,encoded-video}/.immich
+   ```
+   (Immich won't start without those marker files. Afterwards, run its thumbnail and transcoding jobs.)
 2. Get the files back onto the data disk, as root so owners are kept:
    ```bash
    sudo apt install restic rclone
@@ -651,16 +664,16 @@ stack is started**:
 6. **Postgres:** `--tags postgres`, then for each database the newest dump in
    `/mnt/data/backups/postgres`:
    `docker exec postgres pg_restore -U postgres --clean --if-exists -d <db> /backups/<db>-<date>.dump`.
-7. **Immich:** start its stack and restore the newest dump in `~/data/immich/backups` as Immich's
-   "Backup and Restore" page describes. The dump is the albums and dates only: the photo files must
-   still be in `~/data/immich` on the data disk.
+7. **Immich:** start its stack and restore the newest dump in `~/immich/backups` as Immich's
+   "Backup and Restore" page describes. The dump is the albums and dates only: the photo files are the
+   ones step 1 copied back.
 8. The other stacks: `ansible-playbook site.yml ... --tags stacks`.
 9. Turn the nightly copies back on: `sudo systemctl start nightly-copies.timer`.
 
 ## Rebuilding the box
 
-Two disks: the 1 TB one holds Ubuntu, Docker, `~/homelab`, `~/volumes`, `~/vault`, `~/projects` and
-`/opt/yeti`; the 2 TB one (`/mnt/data`) holds `~/data`, the backups and the old system's copy.
+Two disks: the 1 TB one holds Ubuntu, Docker, `~/homelab`, `~/volumes`, `~/vault`, `~/projects`,
+`~/immich` and `/opt/yeti`; the 2 TB one (`/mnt/data`) holds `~/data`, the backups and the old system's copy.
 
 1. **On the old system** (Fedora), with the 2 TB disk in the second slot. Formatting is the only
    step that destroys anything, so check the name with `lsblk` first:
@@ -685,6 +698,11 @@ Two disks: the 1 TB one holds Ubuntu, Docker, `~/homelab`, `~/volumes`, `~/vault
 5. Install Ubuntu Server 26.04 on the **1 TB** disk (unplug the 2 TB one if the installer makes you
    unsure which is which), with the same username. Turn on OpenSSH.
 6. From the Mac, run the playbook: `ansible/README.md`.
+
+The restore also moves the photos: it copies the library from `~/data` to `~/immich`, checks that file
+count and bytes match, then renames the old one to `/mnt/data/backups/immich-library` (the second copy).
+It stops before changing anything if the 1 TB disk lacks room for the library plus 100 GB. No phone
+uploads anything again. After it, `backup.sh --verify` lists the moved files as missing: that's expected.
 
 Restoring refuses to go on if your user's UID or GID differ from Fedora's (`/mnt/data/rebuild/ids`).
 
