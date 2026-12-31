@@ -27,6 +27,7 @@ see [Rebuilding the box](#rebuilding-the-box).
   data/                         bind-mounted onto ~/data
   backups/{postgres,yeti}/      nightly dumps, which Backrest sends to Google Drive
   backups/immich-library/       the second copy of the photos (never sent to Drive)
+  backups/wardrobe/             the second copy of the wardrobe pictures (never sent to Drive)
 ```
 
 `~` is resolved with `${HOME}`, so **always run `docker compose` as your own user, never with `sudo`**
@@ -138,9 +139,11 @@ and `adguard` + `caddy` if they're your home network's DNS. Everything else can 
 A container on a shared network is called by name and the port **inside** the container. Calling it at
 `host.docker.internal:<published port>` from the same network meets ufw and times out;
 `python3 scripts/check_host_internal.py` fails on that (run it with the other checks after adding a
-stack; needs PyYAML). `python3 scripts/check_caddy_aliases.py` does the same for the
-`https://<name>.<HOME_DOMAIN>` names ("Local HTTPS names"). These are also Uptime Kuma's HTTP check addresses, as Kuma is on `homelab`.
+stack; needs PyYAML). These are also Uptime Kuma's HTTP check addresses, as Kuma is on `homelab`.
 Generated: `python3 scripts/reach_table.py --readme`.
+
+`python3 scripts/check_caddy_aliases.py` does the same job for the `https://<name>.<HOME_DOMAIN>` names
+("Local HTTPS names").
 
 <!-- reach_table: start -->
 | Stack | Container | Networks | From `homelab` | Health path |
