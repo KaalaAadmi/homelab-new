@@ -156,7 +156,8 @@ the download-status proxy need them. Fill them in, then `docker compose up -d` a
 
 | Variable | Value | |
 |---|---|---|
-| `UPLOAD_LOCATION`, `DB_DATA_LOCATION`, `TZ`, `IMMICH_VERSION` | leave | leave |
+| `UPLOAD_LOCATION` | `${HOME}/immich`: the photos, on the system disk (the restore sets it in an older `.env`) | leave |
+| `DB_DATA_LOCATION`, `TZ`, `IMMICH_VERSION` | leave | leave |
 | `DB_PASSWORD` | random, letters and digits only (Immich's own database) | auto |
 | `DB_USERNAME`, `DB_DATABASE_NAME` | `postgres`, `immich` | leave |
 

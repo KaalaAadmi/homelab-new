@@ -13,10 +13,14 @@ assert covered("~/data/immich", plans)
 assert covered("~/data/immich/backups", plans)
 assert not covered("~/data/immich/upload", plans)
 
-# The real plans: photos stay on the data disk, their database dumps still go to Drive
+# The real plans: photos stay on the box, their database dumps still go to Drive
 real = yaml.safe_load((Path(__file__).resolve().parent.parent / "docker/backrest/plans.yml").read_text())
 paths = [p for plan in real["plans"].values() for p in plan["paths"]]
-assert [p for p in paths if p.startswith("~/data/immich")] == ["~/data/immich/backups"], paths
-assert "~/data/immich" in real["excluded_folders"]
-assert not any(e.startswith("~/data/immich") for e in real["excludes"])   # restic would drop the dumps
+assert [p for p in paths if p.startswith(("~/immich", "~/data/immich"))] == ["~/immich/backups"], paths
+assert "~/immich" in real["excluded_folders"]
+assert not any(e == "~/immich" or e.startswith("~/immich/") for e in real["excludes"])   # restic would drop the dumps
+# Wardrobe pictures stay off Drive, except what can't be made again: the photos sent with a buy check
+for folder in ("previews", "cutouts", "collages"):
+    assert f"~/volumes/wardrobe/{folder}" in real["excludes"], folder
+assert not {"~/volumes/wardrobe", "~/volumes/wardrobe/buy"} & set(real["excludes"])
 print("ok")
