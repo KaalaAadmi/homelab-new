@@ -1,14 +1,14 @@
 ---
 # Stacks that build from ~/projects are optional: without the clone or the .env, skip and carry on.
 # Any other failure still stops the run.
-- name: See whether {{ stack }} is optional and not set up
+- name: See what an optional stack is missing, for {{ stack }}
   ansible.builtin.script:
     cmd: optional-missing.sh {{ box_home }}/homelab/docker/{{ stack }}
     executable: /bin/bash
   register: stacks_optional
   changed_when: false
 
-- name: Warn that {{ stack }} is skipped
+- name: Warn about skipping {{ stack }}
   ansible.builtin.debug:
     msg: >-
       WARNING: skipping {{ stack }}, missing: {{ stacks_optional.stdout | trim }}. When they are there,

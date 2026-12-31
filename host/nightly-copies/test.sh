@@ -43,7 +43,7 @@ PY
 live=("$t/volumes/vaultwarden/db.sqlite3" "$t/volumes/homeassistant/home assistant's.db" "$(mp media_seerr-config)/db.sqlite3")
 modes=(WAL DELETE WAL)
 for i in 0 1 2; do python3 "$t/writer.py" "${live[$i]}" "${modes[$i]}" "$t/stop" & done
-for f in "${live[@]}"; do until [ -e "$f.ready" ]; do sleep 0.2; done; chown 1234:1234 "$f"*; done
+for f in "${live[@]}"; do until [ -e "$f.ready" ]; do sleep 0.2; done; chown 1234:1234 "$f"* 2>/dev/null || chown 1234:1234 "$f"; done   # a journal can vanish under us
 
 port=8799
 python3 -u -m http.server "$port" --bind 127.0.0.1 -d "$t" >"$t/push.log" 2>&1 &
