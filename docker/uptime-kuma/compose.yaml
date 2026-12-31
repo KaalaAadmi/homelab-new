@@ -1,6 +1,6 @@
 # Uptime Kuma: checks that each service answers, and sends a phone alert when one stops.
 # (Glance shows the same up/down at a glance; Grafana covers CPU, memory and disk.)
-# Add monitors as http://host.docker.internal:<port>, like Glance does.
+# Monitor addresses: README -> Addresses from inside Docker.
 # Docker Container monitors read Docker through kuma-socket-proxy, never the socket itself.
 
 name: uptime-kuma

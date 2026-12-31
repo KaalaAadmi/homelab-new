@@ -2,8 +2,9 @@
 # wildcard certificate. Names resolve through AdGuard to this box's Tailscale IP, so they
 # work from any of your devices on Tailscale and are never published on the internet.
 #
-# Upstreams use host.docker.internal:<published port>, so Caddy reaches every service,
-# including the ones behind Gluetun and Home Assistant on the host network.
+# Upstreams on the homelab network use <container name>:<internal port>. The rest (Home Assistant and
+# others on the host network, the media apps, anything only on its own network) use
+# host.docker.internal:<published port>.
 
 name: caddy
 

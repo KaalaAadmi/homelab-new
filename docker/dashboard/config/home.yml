@@ -242,7 +242,7 @@
                 icon: di:home-assistant
               - title: Nextcloud
                 url: https://nextcloud.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:9875
+                check-url: http://nextcloud:80
                 icon: di:nextcloud
               - title: Immich
                 url: https://immich.${HOME_DOMAIN}
@@ -254,11 +254,11 @@
                 icon: di:firefly-iii
               - title: Miniflux
                 url: https://miniflux.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:8085
+                check-url: http://miniflux:8080
                 icon: di:miniflux
               - title: Authentik
                 url: https://auth.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:9000
+                check-url: http://authentik-server:9000
                 icon: di:authentik
               - title: Obsidian LiveSync
                 url: https://couchdb.${HOME_DOMAIN}
@@ -274,7 +274,7 @@
                 icon: di:kan
               - title: n8n
                 url: https://n8n.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:5678
+                check-url: http://n8n:5678
                 icon: di:n8n
               - title: openGym
                 url: https://gym.${HOME_DOMAIN}
@@ -298,7 +298,7 @@
                 icon: di:jellyfin
               - title: Seerr
                 url: https://seerr.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:5055
+                check-url: http://seerr:5055
                 icon: di:jellyseerr
               - title: Radarr
                 url: https://radarr.${HOME_DOMAIN}
@@ -383,7 +383,7 @@
                 icon: di:portainer
               - title: Grafana
                 url: https://grafana.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:1234
+                check-url: http://grafana:3000
                 icon: di:grafana
               - title: Prometheus
                 url: https://prometheus.${HOME_DOMAIN}
@@ -391,7 +391,7 @@
                 icon: di:prometheus
               - title: AdGuard Home
                 url: https://adguard.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:3000
+                check-url: http://adguardhome:3000
                 icon: di:adguard-home
               - title: Zigbee2MQTT
                 url: https://zigbee.${HOME_DOMAIN}
@@ -419,15 +419,15 @@
                 icon: di:esphome
               - title: Open WebUI
                 url: https://chat.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:3010
+                check-url: http://open-webui:8080
                 icon: di:open-webui
               - title: Paperless
                 url: https://docs.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:8010
+                check-url: http://paperless:8000
                 icon: di:paperless-ngx
               - title: Mealie
                 url: https://recipes.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:9925
+                check-url: http://mealie:9000
                 icon: di:mealie
               - title: ConvertX
                 url: https://convert.${HOME_DOMAIN}
@@ -439,11 +439,11 @@
                 icon: di:discord
               - title: Uptime Kuma
                 url: https://uptime.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:3001
+                check-url: http://uptime-kuma:3001
                 icon: di:uptime-kuma
               - title: LiteLLM
                 url: https://litellm.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:4000
+                check-url: http://litellm:4000
                 icon: di:litellm
               - title: OmniRoute
                 url: https://omniroute.${HOME_DOMAIN}
@@ -451,11 +451,11 @@
                 icon: di:openai
               - title: SearXNG
                 url: https://search.${HOME_DOMAIN}
-                check-url: http://host.docker.internal:8089
+                check-url: http://searxng:8080
                 icon: di:searxng
               - title: llama-swap
                 url: https://llama.${HOME_DOMAIN}
-                check-url: http://llama-swap:8080
+                check-url: http://host.docker.internal:8099
                 icon: di:llama-cpp
 
         # - type: markets

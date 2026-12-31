@@ -132,6 +132,110 @@ Every web UI is also at `https://<name>.<HOME_DOMAIN>` through Caddy (see "Local
 **Must run on the box in Dublin:** `homeassistant` (the Zigbee dongle and devices must be in the same house)
 and `adguard` + `caddy` if they're your home network's DNS. Everything else can run on either box.
 
+## Addresses from inside Docker
+
+A container on a shared network is called by name and the port **inside** the container. Calling it at
+`host.docker.internal:<published port>` from the same network meets ufw and times out;
+`python3 scripts/check_host_internal.py` fails on that (run it with the other checks after adding a
+stack; needs PyYAML). These are also Uptime Kuma's HTTP check addresses, as Kuma is on `homelab`.
+Generated: `python3 scripts/reach_table.py --readme`.
+
+<!-- reach_table: start -->
+| Stack | Container | Networks | From `homelab` | Health path |
+|---|---|---|---|---|
+| adguard | adguardhome | homelab | `adguardhome:3000` |  |
+| ai | litellm | ai_ai, db, homelab, yeti-memory | `litellm:4000` |  |
+| ai | omniroute | ai_ai | `host.docker.internal:20128` |  |
+| ai | omniroute-valkey | ai_ai | not reachable from homelab |  |
+| ai | llama-swap | ai_ai | `host.docker.internal:8099` |  |
+| ai | searxng | ai_ai, homelab | `searxng:8080` |  |
+| ai | open-webui | ai_ai, homelab | `open-webui:8080` |  |
+| authentik | authentik-server | db, homelab | `authentik-server:9000` |  |
+| authentik | authentik-worker-1 | db | not reachable from homelab |  |
+| backrest | backrest | homelab | `backrest:9898` |  |
+| caddy | caddy | homelab | `caddy:80` |  |
+| cloudflared | cloudflared | homelab | not reachable from homelab |  |
+| code-server | code-server | code-server_default | `host.docker.internal:8443` |  |
+| convertx | convertx | convertx_default | `host.docker.internal:3030` |  |
+| dashboard | glance | dashboard_dashboard, homelab | `glance:8080` |  |
+| dashboard | socket-proxy | dashboard_dashboard | not reachable from homelab |  |
+| firefly | firefly_iii_core | db, firefly_firefly | `host.docker.internal:1212` |  |
+| firefly | firefly_iii_importer | firefly_firefly | `host.docker.internal:1313` |  |
+| firefly | firefly_iii_cron | firefly_firefly | not reachable from homelab |  |
+| homeassistant | homeassistant | host | `host.docker.internal:8123` |  |
+| homeassistant | music-assistant | host | `host.docker.internal:8095` |  |
+| homeassistant | yt-po-token | homeassistant_homeassistant, media | not reachable from homelab |  |
+| homeassistant | esphome | host | `host.docker.internal:6052` |  |
+| homeassistant | mosquitto | homeassistant_homeassistant | `host.docker.internal:1883` |  |
+| homeassistant | matter-server | host | not reachable from homelab |  |
+| homeassistant | zigbee2mqtt | homeassistant_homeassistant, homelab | `zigbee2mqtt:8080` |  |
+| immich | immich_server | immich_default | `host.docker.internal:2283` |  |
+| immich | immich_machine_learning | immich_default | not reachable from homelab |  |
+| immich | immich_redis | immich_default | not reachable from homelab |  |
+| immich | immich_postgres | immich_default | not reachable from homelab |  |
+| kan | kan-migrate-1 | db | not reachable from homelab |  |
+| kan | kan | db | `host.docker.internal:3005` |  |
+| mealie | mealie | db, homelab | `mealie:9000` |  |
+| media | gluetun | media | not reachable from homelab |  |
+| media | deluge | media | `host.docker.internal:8112` |  |
+| media | prowlarr | media | `host.docker.internal:9696` |  |
+| media | flaresolverr | media | not reachable from homelab |  |
+| media | suwayomi | media | `host.docker.internal:4567` |  |
+| media | radarr | media | `host.docker.internal:7878` |  |
+| media | sonarr | media | `host.docker.internal:8989` |  |
+| media | lidarr | media | `host.docker.internal:8686` |  |
+| media | mylar3 | homelab, media | `mylar3:8090` |  |
+| media | bazarr | homelab, media | `bazarr:6767` |  |
+| media | seerr | homelab, media | `seerr:5055` |  |
+| media | jellyfin | media | `host.docker.internal:8096` |  |
+| media | chaptarr | media | `host.docker.internal:8789` |  |
+| media | audiobookshelf | media | `host.docker.internal:13378` |  |
+| media | kavita | media | `host.docker.internal:5001` |  |
+| media | komf | homelab, media | `komf:8085` |  |
+| media | recyclarr | media | not reachable from homelab |  |
+| media | suggestarr | homelab, media | `suggestarr:5000` |  |
+| media | cleanuparr | homelab, media | `cleanuparr:11011` |  |
+| media | yubal | homelab, media | `yubal:8000` |  |
+| media | boxarr | homelab, media | `boxarr:8888` |  |
+| media | blockbusterr | homelab, media | `blockbusterr:9090` |  |
+| media | tdarr | homelab, media | `tdarr:8265` |  |
+| media | jellydash | media | `host.docker.internal:8094` |  |
+| media | arr-readonly | homelab, media | `arr-readonly:8080` |  |
+| miniflux | miniflux | db, homelab | `miniflux:8080` |  |
+| monitoring | prometheus | homelab, monitoring_monitoring | `prometheus:9090` |  |
+| monitoring | grafana | homelab | `grafana:3000` |  |
+| monitoring | node-exporter | homelab | `node-exporter:9100` |  |
+| monitoring | cadvisor | monitoring_monitoring | `host.docker.internal:8282` |  |
+| n8n | n8n | db, homelab | `n8n:5678` |  |
+| neohabit | neohabit-backend-1 | db, neohabit_neohabit | not reachable from homelab |  |
+| neohabit | neohabit-frontend-1 | neohabit_neohabit | not reachable from homelab |  |
+| neohabit | neohabit-web-1 | neohabit_neohabit | `host.docker.internal:8284` |  |
+| nextcloud | nextcloud-redis-1 | nextcloud_nextcloud | not reachable from homelab |  |
+| nextcloud | nextcloud | db, homelab, nextcloud_nextcloud | `nextcloud:80` |  |
+| obsidian-livesync | obsidian-livesync | obsidian-livesync_default | `host.docker.internal:5984` | `/_up` |
+| obsidian-livesync | livesync-bridge | obsidian-livesync_default | not reachable from homelab |  |
+| opengym | opengym-api-1 | opengym_opengym | not reachable from homelab |  |
+| opengym | opengym-web-1 | opengym_opengym | `host.docker.internal:8283` |  |
+| ops | ops-socket-proxy | ops_ops | not reachable from homelab |  |
+| ops | dozzle | homelab, ops_ops | `dozzle:8080` |  |
+| ops | diun | ops_ops, ops_outbound | not reachable from homelab |  |
+| paperless | paperless-broker | paperless_default | not reachable from homelab |  |
+| paperless | paperless | db, homelab, paperless_default | `paperless:8000` |  |
+| portainer | portainer | portainer_default | `host.docker.internal:9443` |  |
+| postgres | postgres | db, yeti-memory | not reachable from homelab |  |
+| scrutiny | scrutiny | homelab | `scrutiny:8080` |  |
+| sherpa | sherpa | db, media | `host.docker.internal:8320` |  |
+| shotlisted | shotlisted-web | db, homelab | `shotlisted-web:3000` |  |
+| shotlisted | shotlisted-worker | homelab | not reachable from homelab |  |
+| speedtest-tracker | speedtest-tracker | db | `host.docker.internal:8070` |  |
+| twogether-ai | twogether-ai-worker | twogether-ai_default | not reachable from homelab |  |
+| uptime-kuma | uptime-kuma | homelab, uptime-kuma_kuma | `uptime-kuma:3001` |  |
+| uptime-kuma | kuma-socket-proxy | uptime-kuma_kuma | not reachable from homelab |  |
+| vaultwarden | vaultwarden | db | `host.docker.internal:8222` |  |
+| wardrobe | wardrobe-engine | db, homelab, wardrobe-browser | `wardrobe-engine:8000` |  |
+| wardrobe | wardrobe-browserless | wardrobe-browser | not reachable from homelab |  |
+<!-- reach_table: end -->
+
 ## Start a stack
 
 First create every `.env` at once. The script fills in all passwords, secret keys, matching
@@ -196,7 +300,7 @@ sudo ufw enable
 The last three are for Caddy, Glance, Uptime Kuma and YETI, which reach the host-network apps at
 `host.docker.internal`: that traffic meets ufw. So does a **published** port when the calling and
 the target container share a network (both on `homelab`): these rules don't open those, and such a
-URL times out.
+URL times out. Use the container's name there ("Addresses from inside Docker").
 If a smart-home device stops being found, its integration may need one more port from the LAN.
 (Still on Fedora: it uses firewalld, not ufw; never run both. Put `tailscale0` in the `trusted`
 zone and open the same ports in the `home` zone.)
@@ -1063,8 +1167,9 @@ Updating: `cd ~/projects/twogether && git pull && cd ~/homelab/docker/twogether-
   sign up, then set it back. It only logs in over HTTPS, so use the `convert.` address, not port 3030.
   Files are deleted after 24 hours (`AUTO_DELETE_EVERY_N_HOURS`), and two conversions run at once
   (`MAX_CONVERT_PROCESS`) so a long video doesn't take over the box.
-- **Uptime Kuma** (`https://uptime.<HOME_DOMAIN>`). Add monitors as `http://host.docker.internal:<port>`
-  (the ports are in the table above) and a notification (ntfy, Discord or Telegram) for your phone.
+- **Uptime Kuma** (`https://uptime.<HOME_DOMAIN>`). Add monitors as `http://<address>` from "Addresses
+  from inside Docker", and a notification (ntfy, Discord or Telegram) for your phone. Nextcloud answers
+  only names in `trusted_domains` (its `config.php`): add `'nextcloud'` there for this check and Glance's.
   For one monitor per container: **Settings → Docker Hosts → Setup Docker Host**, Connection Type
   **TCP / HTTP**, Docker Daemon `http://kuma-socket-proxy:2375`; then add monitors of type **Docker
   Container**. The proxy is read-only, but a container's details include its environment, so Kuma can
