@@ -7,6 +7,7 @@ A database under VOLUMES_DIR/<app>/ goes to OUT/<app>/..., one in a named volume
 A copy replaces the last good one only if PRAGMA integrity_check says ok. Exit 1 if any failed.
 """
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -14,20 +15,41 @@ from pathlib import Path
 from urllib.parse import quote
 
 MAGIC = b"SQLite format 3\0"   # found by content: several apps' *.db files are not SQLite
+LOCKED = "database is locked"
 NAMES = (".db", ".sqlite", ".sqlite3", ".vscdb")   # reported when they turn out not to be
-# Under VOLUMES_DIR: raw Postgres (the dumps cover it), downloads, caches, restored files, wardrobe
-SKIP = {"postgres/data", "immich/postgres", "models", "jellyfin/cache", "tdarr/logs",
-        "backrest/cache", "backrest/restore",
-        "wardrobe"}   # pictures never leave the house, and these copies go to Drive
+# What is not copied. SKIP: folders under VOLUMES_DIR only.
+SKIP = {
+    "postgres/data",      # raw Postgres: the dumps cover it
+    "immich/postgres",    # raw Postgres: the dumps cover it
+    "models",             # downloaded again
+    "tdarr/logs",         # logs
+    "backrest/restore",   # files restored from a backup
+    "wardrobe",           # pictures never leave the house, and these copies go to Drive
+}
+# In every root, named volumes too:
+SKIP_DIRS = {
+    "cache",    # the app makes it again; includes suwayomi/cache/kcef, Chromium's own profile, as a whole
+    ".cache",   # the app makes it again (Music Assistant's cache.db)
+}
+SKIP_FILES = re.compile(
+    r"(^|/)(custom_)?apps/[^/]+/vendor/(.*/)?tests/.*\.sqlite$"   # test data shipped inside Nextcloud's apps
+)
+# Under VOLUMES_DIR: Music Assistant holds these with PRAGMA locking_mode=exclusive, so no other
+# process can read them while it runs. "Locked" is logged, not a failure (Backrest takes the raw
+# files); any other problem with them still fails the run.
+KNOWN_LOCKED = {"music-assistant/auth.db", "music-assistant/audio_analysis.db"}
 
 
 def databases(root, skip, errors):
     for top, dirs, files in os.walk(root, onerror=errors.append):
-        dirs[:] = [d for d in dirs if os.path.relpath(os.path.join(top, d), root) not in skip]
+        dirs[:] = [d for d in dirs
+                   if d not in SKIP_DIRS and os.path.relpath(os.path.join(top, d), root) not in skip]
         for name in files:
             if name.endswith(".before-restore"):   # set aside by a restore (README), maybe torn
                 continue
             path = os.path.join(top, name)
+            if SKIP_FILES.search(os.path.relpath(path, root)):
+                continue
             try:
                 if not stat.S_ISREG(os.lstat(path).st_mode):
                     continue
@@ -59,7 +81,7 @@ def copy(source, target, tmp):
     info = os.stat(source)
     # mode=rw: never create a database that has just vanished. The read transaction pins one
     # snapshot, or an app that keeps writing would restart the backup for ever.
-    done = sqlite(f"file:{quote(source)}?mode=rw", ".timeout 30000", "BEGIN;",
+    done = sqlite(f"file:{quote(source)}?mode=rw", ".timeout 5000", "BEGIN;",
                   "SELECT count(*) FROM sqlite_master;", f".backup '{tmp}'")
     if done.returncode or done.stderr:
         return done.stderr.strip() or f"sqlite3 exited {done.returncode}"
@@ -94,11 +116,14 @@ def main():
                     problem = copy(source, target, tmp)
                 except (OSError, subprocess.TimeoutExpired) as error:
                     problem = str(error)
-                if problem is None or not os.path.exists(source):
+                # a lock was already waited for: trying again only makes the run long
+                if problem is None or LOCKED in problem or not os.path.exists(source):
                     break
             if problem is None:
                 copied += 1
                 print(f"copied {os.path.relpath(target, out)}")
+            elif LOCKED in problem and os.path.relpath(source, volumes_dir) in KNOWN_LOCKED and not name:
+                print(f"known locked, left to Backrest: {source}")
             elif os.path.exists(source):
                 errors.append(f"{source}: {problem}")
     scrub(tmp)

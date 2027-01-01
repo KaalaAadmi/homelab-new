@@ -250,7 +250,8 @@ database passwords and web addresses, then lists what's left for you
 cd ~/homelab && python3 scripts/make-env.py
 ```
 To see which `.env` files or keys are still missing (for instance keys a `git pull` added to an
-example; names only, never values): `python3 scripts/env-missing.py`.
+example; names only, never values): `python3 scripts/env-missing.py`. It also warns about an address in
+a `.env` that uses a host name other than this box's, such as the one from before a reinstall.
 
 Then, for each stack:
 ```bash
@@ -357,6 +358,11 @@ open anyone else's. Immich keeps its own database; CouchDB stays for Obsidian.
    docker compose up -d
    docker exec postgres bash /docker-entrypoint-initdb.d/10-app-databases.sh
    ```
+
+**Every container.** The playbook (`--tags user_timers`) runs `docker/uptime-kuma/container-check.sh`
+every 2 minutes. In Uptime Kuma add a **Push** monitor named `Every container` (heartbeat interval
+`300`) and put its URL in `docker/uptime-kuma/.env` as `CONTAINERS_PUSH_URL`, with `localhost:3001` as
+the host.
 
 **Backups.** `./backup.sh` dumps every database to `/mnt/data/backups/postgres` (`BACKUP_DIR` in
 `.env`; change it and `docker compose up -d`) and keeps 14 days. To run it nightly at 03:30:
@@ -595,6 +601,11 @@ sees. So at 03:45 a root timer (`host/nightly-copies/`, installed by
   checks the copy with `PRAGMA integrity_check`, and keeps it at
   `/mnt/data/backups/sqlite/<folder under ~/volumes, or volume name>/...`. The live files are in the
   plan too, but **restore from the copies**.
+  Left out: any `cache/` or `.cache/` folder and the test databases shipped inside Nextcloud's apps.
+  A locked database fails the run after a few seconds, except Music Assistant's `auth.db` and
+  `audio_analysis.db`: it locks them for as long as it runs, so they are only logged, and what Drive has
+  is Backrest's copy of the raw files, which may be inconsistent (stop the container for a sure one).
+  The list is at the top of `sqlite-copy.py`.
 - **Volumes:** writes each named volume to `/mnt/data/backups/volumes/<volume>.tar` (the latest
   only; restic keeps the history). Left out, as caches: `immich_model-cache`,
   `media_jellydash-cache`, `media_jellydash-runtime`, `neohabit_frontend-dist` (the list and reasons

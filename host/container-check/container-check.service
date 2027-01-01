@@ -1,0 +1,6 @@
+[Unit]
+Description=Check that every container is running (docker/uptime-kuma/container-check.sh)
+
+[Service]
+Type=oneshot
+ExecStart=%h/homelab/docker/uptime-kuma/container-check.sh

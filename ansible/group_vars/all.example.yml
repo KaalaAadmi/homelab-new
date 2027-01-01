@@ -5,6 +5,11 @@ box_user: "{{ ansible_user }}"
 hostname: k8plus
 timezone: Europe/Dublin
 
+# The Wi-Fi interface (ip link) and IPv6 on it. false: a file in /etc/sysctl.d turns it off, because
+# downloads from Docker Hub and GHCR kept resetting over IPv6. "" does nothing.
+wifi_interface: wlp4s0
+wifi_ipv6: false
+
 # The home network the box is on now: SSH, Home Assistant and speakers are opened to it
 home_lan_cidr: 192.168.1.0/24
 

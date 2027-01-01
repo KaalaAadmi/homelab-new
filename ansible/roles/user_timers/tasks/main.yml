@@ -57,6 +57,16 @@
   register: user_timers_vault
   loop: [vault-git.service, vault-git.timer]
 
+- name: Install the container-check units
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../host/container-check/{{ item }}"
+    dest: "{{ box_home }}/.config/systemd/user/{{ item }}"
+    mode: "0644"
+  become: true
+  become_user: "{{ box_user }}"
+  register: user_timers_check
+  loop: [container-check.service, container-check.timer]
+
 # The postgres container mounts BACKUP_DIR from its .env; the timer's variable cannot move it
 - name: See whether the postgres settings exist
   ansible.builtin.stat:
@@ -83,5 +93,7 @@
   become_user: "{{ box_user }}"
   environment:
     XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][box_user][1] }}"
-  loop: [postgres-backup.timer, vault-git.timer]
-  when: not (ansible_check_mode and (user_timers_postgres is changed or user_timers_vault is changed))
+  loop: [postgres-backup.timer, vault-git.timer, container-check.timer]
+  when: >-
+    not (ansible_check_mode and
+    (user_timers_postgres is changed or user_timers_vault is changed or user_timers_check is changed))

@@ -15,15 +15,56 @@
     mode: "0644"
   notify: Restart resolved
 
-- name: Point resolv.conf at the real DNS servers
-  ansible.builtin.file:
-    src: /run/systemd/resolve/resolv.conf
-    dest: /etc/resolv.conf
-    state: link
-    force: true
+# Without "resolve" in nsswitch.conf and with the stub off, tailscaled takes resolved for unused and
+# writes /etc/resolv.conf itself, replacing the link with a file that resolved then reads back
+- name: Let Tailscale go through resolved
+  ansible.builtin.apt:
+    name: libnss-resolve
+  register: resolved_nss
 
 - name: Restart now
   ansible.builtin.meta: flush_handlers
+
+- name: Look at resolv.conf
+  ansible.builtin.stat:
+    path: /etc/resolv.conf
+    follow: false
+  register: resolved_conf
+
+# One detached unit: Ansible may be connected over Tailscale, which is down in the middle of this.
+# Each step runs whatever the one before did, so tailscaled always comes back.
+- name: Link resolv.conf to the real DNS servers, with tailscaled stopped
+  when: >-
+    not ansible_check_mode and (resolved_nss is changed
+    or resolved_conf.stat.lnk_source | default('') != '/run/systemd/resolve/resolv.conf')
+  block:
+    - name: Start the switch
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --unit=homelab-resolv
+          - --collect
+          - sh
+          - -c
+          - >-
+            sleep 2; systemctl stop tailscaled;
+            ln -sfn /run/systemd/resolve/resolv.conf /etc/resolv.conf;
+            systemctl restart systemd-resolved; systemctl start tailscaled
+      changed_when: true
+
+    - name: Wait for the box to answer again
+      ansible.builtin.wait_for_connection:
+        delay: 10
+        timeout: 180
+
+    - name: Wait for the switch to finish
+      ansible.builtin.command: systemctl is-active homelab-resolv   # noqa: command-instead-of-module
+      register: resolved_switch
+      until: resolved_switch.stdout not in ['active', 'activating']
+      retries: 30
+      delay: 2
+      changed_when: false
+      failed_when: false
 
 - name: Check that names still resolve
   ansible.builtin.command: getent hosts github.com

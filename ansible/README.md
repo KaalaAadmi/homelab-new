@@ -83,6 +83,9 @@ The playbook also installs the **nightly copies** (`nightly_copies` tag): at 03:
 of every database, a tar of every named volume and the new photos, under `/mnt/data/backups`. After changing
 `host/nightly-copies/`, run `--tags nightly_copies` again.
 
+After the first run on a fresh box, reboot it (`sudo reboot`): the user's timers only see the new
+`docker` group after that.
+
 ## Stacks, over Tailscale
 
 Change `ansible_host` in `inventory.ini` to the box's Tailscale name. Bring stacks up one at a time

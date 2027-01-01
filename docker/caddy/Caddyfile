@@ -22,7 +22,7 @@
 }
 
 # Same, but asks for an Authentik login first. Used for apps that have no login of their own. One with
-# no published port has no way around the login via homelab:<port>.
+# no published port has no way around the login via k8plus:<port>.
 # Needs the "homelab-forward-auth" provider in Authentik (README: "Who can reach what").
 (protected) {
 	route {

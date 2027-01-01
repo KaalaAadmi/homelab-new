@@ -1,0 +1,5 @@
+---
+# The Wi-Fi interface and IPv6 on it. Off: downloads from Docker Hub and GHCR kept resetting over
+# IPv6 on this network. Override in group_vars/all/main.yml; wifi_interface: "" does nothing.
+wifi_interface: wlp4s0   # noqa: var-naming[no-role-prefix]
+wifi_ipv6: false         # noqa: var-naming[no-role-prefix]
