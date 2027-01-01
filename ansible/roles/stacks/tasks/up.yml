@@ -47,6 +47,13 @@
         line: BACKUP_DIR=/mnt/data/backups/postgres
       when: stack == 'postgres'
 
+    - name: Pull or build the images of {{ stack }}
+      ansible.builtin.script:
+        cmd: pull-images.sh {{ box_home }}/homelab/docker/{{ stack }}
+        executable: /bin/bash
+      register: stacks_pull
+      changed_when: "'pulled' in stacks_pull.stdout_lines or 'built' in stacks_pull.stdout_lines"
+
     - name: Start and wait for {{ stack }}
       block:
         - name: Compose up {{ stack }}
