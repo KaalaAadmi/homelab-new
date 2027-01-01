@@ -14,13 +14,13 @@ case "$1 $2" in
   "image inspect") [ -e "$FAKE/have-${3//\//_}" ] ;;
   "compose pull")
     n=$(($(cat "$FAKE/pulls" 2>/dev/null || echo 0) + 1)); echo $n >"$FAKE/pulls"
-    ((n > FAILS)) || { [ -z "${HANG:-}" ] || exec sleep "$HANG"; echo "connection reset by peer" >&2; exit 1; }
+    ((n > FAILS)) || { sleep "${HANG:-0}"; echo "connection reset by peer" >&2; exit 1; }
     : >"$FAKE/have-nginx:1" ;;
   "compose build") : >"$FAKE/have-local_b" ;;
 esac
 SH
 # macOS has no timeout(1)
-command -v timeout >/dev/null || printf '#!/bin/bash\nexec perl -e "alarm shift; exec @ARGV" "$@"\n' >"$t/bin/timeout"
+command -v timeout >/dev/null || printf '#!/bin/bash\n[ "$1" != -k ] || shift 2\nexec perl -e "alarm shift; exec @ARGV" "$@"\n' >"$t/bin/timeout"
 chmod +x "$t"/bin/*
 export FAKE="$t" PATH="$t/bin:$PATH" PULL_WAIT=0
 run() { rm -f "$t"/pulls "$t"/calls "$t"/have-*; FAILS=$1 bash "$here/pull-images.sh" "$t/web" 2>&1; }

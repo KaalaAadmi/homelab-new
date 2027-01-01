@@ -26,11 +26,14 @@ for service, s in config["services"].items():
 
 wanted=$(missing) || { echo "FAILED: stack $stack: cannot read its compose file" >&2; exit 1; }
 if grep -q '^pull ' <<<"$wanted"; then
+  # to a file: $(...) would wait for any child of "docker compose" that outlives the time limit
+  log=$(mktemp)
+  trap 'rm -f "$log"' EXIT
   for ((try = 1; ; try++)); do
-    out=$(timeout "$limit" docker compose pull --quiet --policy missing --ignore-buildable 2>&1) && break
+    timeout -k 30 "$limit" docker compose pull --quiet --policy missing --ignore-buildable >"$log" 2>&1 && break
     echo "attempt $try of $attempts to pull $stack failed" >&2
     if ((try == attempts)); then
-      tail -n 5 <<<"$out" >&2
+      tail -n 5 "$log" >&2
       echo "FAILED: stack $stack: not pulled after $attempts attempts: $(missing | sed -n 's/^pull //p' | sort -u | paste -sd' ' -)" >&2
       exit 1
     fi
